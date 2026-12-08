@@ -45,6 +45,12 @@ See the [mixed-dataset training guide](docs/MIXED_RF_4090.md) for the staged
 data, launch, resume, and inference commands. This candidate starts fresh and
 uses a different checkpoint format from the latent-prior model described above.
 
+The follow-up 96³ run adds MNI152 gray-matter, white-matter, and CSF probability
+maps and uses the better-performing uniform clean-image RF loss from a paired
+2D ablation. It warm-starts the existing image-space RF checkpoint with a fresh
+optimizer and a new run directory. See the [tissue-prior experiment guide](docs/MNI_TISSUE_RF_2D_AND_3D.md)
+for the comparison, preflight, and launch commands.
+
 The full training instructions target a computer with an **NVIDIA GeForce RTX 4090 graphics card (GPU)**. The model uses 96³ MRI patches. Smaller GPUs can run the software preflight but may not have enough memory or speed for full training. The guide explains installation, data setup, preflight, training, resume, validation, and inference: [4090 training guide](docs/NORMAL_PRIOR_4090.md).
 
 The basic setup is:

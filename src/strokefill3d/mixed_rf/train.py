@@ -30,7 +30,9 @@ from strokefill3d.validation import reconstruction_metrics
 from .core import sample, velocity
 from .data import (
     MixedPatches,
+    crop_tissue_prior_maps,
     cohort_summary,
+    load_tissue_prior_maps,
     observed_validation_target,
     validate_splits,
 )
@@ -67,7 +69,7 @@ def fixed_validation(ds, count):
 
 
 @torch.no_grad()
-def evaluate(model, cases, device, out, step):
+def evaluate(model, cases, device, out, step, tissue_prior_volume=None):
     model.eval()
     records = []
     panels = []
@@ -75,9 +77,23 @@ def evaluate(model, cases, device, out, step):
         target = c["target"][None].to(device)
         mask = c["mask"][None].to(device)
         image = torch.where(mask > 0, 0, target)
+        tissue_priors = (
+            crop_tissue_prior_maps(
+                tissue_prior_volume, c["origin"][None].to(device), target.shape[2:]
+            )
+            if tissue_prior_volume is not None
+            else None
+        )
         scores = []
         for seed in [909, 910]:
-            pred = sample(model, image, mask, c["origin"][None].to(device), seed)
+            pred = sample(
+                model,
+                image,
+                mask,
+                c["origin"][None].to(device),
+                seed,
+                tissue_priors=tissue_priors,
+            )
             scores.append(reconstruction_metrics(pred, target, mask))
             if seed == 909:
                 # Display the coronal plane with the largest hidden region.
@@ -149,6 +165,11 @@ def main():
     p.add_argument("--data", type=Path, required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--resume", action="store_true")
+    p.add_argument(
+        "--init-checkpoint",
+        type=Path,
+        help="Warm-start a fresh run; 6-channel legacy RF input is expanded with zeroed tissue channels",
+    )
     p.add_argument("--preflight", action="store_true")
     p.add_argument("--device", default="cuda")
     p.add_argument("--max-steps", type=int)
@@ -165,6 +186,8 @@ def main():
     args = p.parse_args()
     with open(args.config) as stream:
         cfg = yaml.safe_load(stream)
+    if args.resume and args.init_checkpoint:
+        raise ValueError("Use the same --init-checkpoint recorded in run.json, not a new one, when resuming")
     if args.patch_size:
         cfg["patch_size"] = [args.patch_size] * 3
     device = torch.device(args.device)
@@ -178,10 +201,36 @@ def main():
     validate_splits(train, val, test)
     counts = cohort_summary(args.data, require_ready=not args.preflight)
     print("COHORT", json.dumps(counts, sort_keys=True), flush=True)
+    prior_hashes = None
+    tissue_prior_volume = None
+    if cfg.get("anatomical_prior", False):
+        prior_dir = Path(cfg["tissue_prior_dir"])
+        prior_hashes = {
+            name: file_hash(prior_dir / f"{name}.nii.gz") for name in ("GM", "WM", "CSF")
+        }
+        tissue_prior_volume = load_tissue_prior_maps(prior_dir).to(device)
+        if cfg["model"].get("in_channels") != 9:
+            raise ValueError("GM/WM/CSF conditioning requires a 9-channel model")
+    init_path = args.init_checkpoint or (
+        Path(cfg["init_checkpoint"]) if cfg.get("init_checkpoint") else None
+    )
+    init_identity = None
+    init_saved = None
+    if init_path is not None:
+        init_path = init_path.expanduser().resolve()
+        init_saved = torch.load(init_path, map_location="cpu", weights_only=True)
+        init_identity = {
+            "path": str(init_path),
+            "sha256": file_hash(init_path),
+            "step": init_saved.get("step"),
+            "kind": init_saved.get("kind"),
+        }
     identity = {
-        "version": "mixed_conditional_image_rf_3d_v1",
+        "version": cfg.get("model_version", "mixed_conditional_image_rf_3d_v1"),
         "cohort_counts": counts,
         "config": cfg,
+        "tissue_prior_hashes": prior_hashes,
+        "init_checkpoint": init_identity,
         "functional_only": args.preflight or bool(args.patch_size),
         "data_hashes": {
             s: file_hash(args.data / (s + ".csv")) for s in ["train", "val", "test"]
@@ -225,8 +274,49 @@ def main():
         if args.evaluate_test:
             saved = torch.load(out / "best.pt", map_location="cpu", weights_only=True)
             model.load_state_dict(saved["model"])
-            evaluate(model, cases, device, out / "test", saved["step"])
+            evaluate(
+                model,
+                cases,
+                device,
+                out / "test",
+                saved["step"],
+                tissue_prior_volume,
+            )
             return
+        if init_saved is not None and not args.resume:
+            if (
+                init_saved.get("kind") != "mixed_conditional_image_rf_3d_v1"
+                or init_saved.get("patch_size") != [96, 96, 96]
+                or init_saved.get("identity", {}).get("functional_only")
+            ):
+                raise ValueError("Warm-start requires a trained v1 RF96 checkpoint")
+            source = init_saved["model"]
+            target_state = model.state_dict()
+            expanded = {}
+            for key, target_value in target_state.items():
+                if key not in source:
+                    raise ValueError(f"Warm-start checkpoint lacks {key}")
+                source_value = source[key]
+                if source_value.shape == target_value.shape:
+                    expanded[key] = source_value
+                elif (
+                    key.endswith("conv_in.conv.weight")
+                    and source_value.ndim == target_value.ndim
+                    and source_value.shape[0] == target_value.shape[0]
+                    and source_value.shape[1] == 6
+                    and target_value.shape[1] == 9
+                    and source_value.shape[2:] == target_value.shape[2:]
+                ):
+                    expanded[key] = torch.zeros_like(target_value)
+                    expanded[key][:, :6] = source_value
+                else:
+                    raise ValueError(f"Cannot safely expand warm-start tensor {key}")
+            model.load_state_dict(expanded)
+            print(
+                "WARM_START",
+                json.dumps({"checkpoint": init_identity, "new_prior_channels_zeroed": True}),
+                flush=True,
+            )
         ema = copy.deepcopy(model).eval().requires_grad_(False)
         opt = torch.optim.AdamW(model.parameters(), lr=cfg["lr"], weight_decay=1e-4)
         scaler = torch.amp.GradScaler(
@@ -302,9 +392,24 @@ def main():
                 coords = coordinate_maps(
                     batch["origin"].to(device), target.shape[2:], 1
                 )
-                v = velocity(model, state, image, mask, coords, t)
+                tissue_priors = (
+                    crop_tissue_prior_maps(
+                        tissue_prior_volume,
+                        batch["origin"].to(device),
+                        target.shape[2:],
+                    )
+                    if tissue_prior_volume is not None
+                    else None
+                )
+                v = velocity(model, state, image, mask, coords, t, tissue_priors)
+                residual = v - target + noise
+                loss_map = residual.square()
+                if cfg.get("loss_objective", "current_clean") == "uniform_clean":
+                    loss_map = loss_map * (1 - t[:, None, None, None, None]).square()
+                elif cfg.get("loss_objective", "current_clean") != "current_clean":
+                    raise ValueError("Unsupported loss_objective")
                 loss = (
-                    ((v - target + noise).square() * mask).flatten(1).sum(1)
+                    (loss_map * mask).flatten(1).sum(1)
                     / mask.flatten(1).sum(1).clamp_min(1)
                 ).mean() / accumulation
                 if not torch.isfinite(loss):
@@ -332,7 +437,12 @@ def main():
             metrics = None
             if step % cfg["validate_every"] == 0 or step == total:
                 metrics = evaluate(
-                    ema, cases, device, out / f"validation/step_{step:08d}", step
+                    ema,
+                    cases,
+                    device,
+                    out / f"validation/step_{step:08d}",
+                    step,
+                    tissue_prior_volume,
                 )
                 with (out / "validation_history.jsonl").open("a") as f:
                     f.write(json.dumps(metrics) + "\n")
@@ -341,7 +451,7 @@ def main():
                 best = metrics["score"]
             if step % cfg["save_every"] == 0 or metrics is not None:
                 saved = dict(
-                    kind="mixed_conditional_image_rf_3d_v1",
+                    kind=identity["version"],
                     step=step,
                     updates=updates,
                     identity=identity,

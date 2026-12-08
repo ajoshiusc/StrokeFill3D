@@ -1,0 +1,29 @@
+seed: 2026
+cpu_threads: 4
+patch_size: [96, 96, 96]
+workers: 2
+volume_cache: 1
+steps: 120000
+batch_size: 1
+accumulation: 4
+lr: 0.00005
+save_every: 500
+validate_every: 2000
+validation_per_domain: 2
+flow_steps: 20
+model_version: mixed_conditional_image_rf_3d_v2_tissue
+loss_objective: uniform_clean
+anatomical_prior: true
+tissue_prior_dir: /deneb_disk/data/stroke_inpainting/priors/mni152nl09asym1mm
+init_checkpoint: /deneb_disk/strokefill-runs/mixed_rf96_full_biglabgpu_20261128_112612/best.pt
+model:
+  spatial_dims: 3
+  in_channels: 9
+  out_channels: 1
+  channels: [16, 32, 48, 64]
+  num_res_blocks: 1
+  attention_levels: [false, false, true, true]
+  num_head_channels: [0, 0, 16, 16]
+  norm_num_groups: 8
+  use_flash_attention: true
+  activation_checkpointing: true

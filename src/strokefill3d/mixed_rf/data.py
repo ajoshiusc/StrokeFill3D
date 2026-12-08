@@ -15,6 +15,67 @@ from torch.utils.data import Dataset
 from strokefill3d.normal_prior.data import NormalPatches, check_grid, cortical_mask
 
 
+MNI_SHAPE = (197, 233, 189)
+MNI_AFFINE = np.array(
+    [[1, 0, 0, -98], [0, 1, 0, -134], [0, 0, 1, -72], [0, 0, 0, 1]],
+    dtype=np.float64,
+)
+TISSUE_NAMES = ("GM", "WM", "CSF")
+
+
+def load_tissue_prior_maps(directory):
+    """Load GM/WM/CSF probabilities for the exact training MNI grid."""
+    directory = Path(directory)
+    maps = []
+    for name in TISSUE_NAMES:
+        path = directory / f"{name}.nii.gz"
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        nii = nib.load(str(path))
+        if tuple(nii.shape) != MNI_SHAPE or not np.allclose(
+            nii.affine, MNI_AFFINE, atol=1e-4
+        ):
+            raise ValueError(f"{name} prior is not on MNI152NLin2009aSym 1-mm grid")
+        values = np.asarray(nii.dataobj, dtype=np.float32)
+        if (
+            not np.isfinite(values).all()
+            or values.min() < -1e-5
+            or values.max() > 1.001
+        ):
+            raise ValueError(f"Invalid probability values in {path}")
+        maps.append(values)
+    return torch.from_numpy(np.stack(maps))
+
+
+def crop_tissue_prior_maps(priors, origins, shape):
+    """Crop batch-aligned probability maps from MNI RAS origins; pad outside with 0."""
+    if priors.ndim != 4 or priors.shape[0] != 3:
+        raise ValueError("Expected tissue maps with shape [3, X, Y, Z]")
+    if origins.ndim != 2 or origins.shape[1] != 3 or len(shape) != 3:
+        raise ValueError("Expected [batch,3] origins and a 3D crop shape")
+    starts = torch.round(
+        origins.float()
+        - torch.tensor([-98.0, -134.0, -72.0], device=origins.device)[None]
+    ).long()
+    axes = [torch.arange(n, device=origins.device) for n in shape]
+    ix = starts[:, 0, None, None, None] + axes[0][None, :, None, None]
+    iy = starts[:, 1, None, None, None] + axes[1][None, None, :, None]
+    iz = starts[:, 2, None, None, None] + axes[2][None, None, None, :]
+    valid = (
+        (ix >= 0)
+        & (ix < priors.shape[1])
+        & (iy >= 0)
+        & (iy < priors.shape[2])
+        & (iz >= 0)
+        & (iz < priors.shape[3])
+    )
+    ix = ix.clamp(0, priors.shape[1] - 1)
+    iy = iy.clamp(0, priors.shape[2] - 1)
+    iz = iz.clamp(0, priors.shape[3] - 1)
+    crops = torch.stack([prior[ix, iy, iz] for prior in priors], dim=1)
+    return crops * valid[:, None].to(crops.dtype)
+
+
 def read_rows(path):
     with open(path, newline="") as stream:
         return list(csv.DictReader(stream))
