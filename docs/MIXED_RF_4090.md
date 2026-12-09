@@ -150,6 +150,59 @@ python -m strokefill3d.mixed_rf.infer --prepared prepared_case \
   --run "$RUN" --output inpainted_T1.nii.gz
 ```
 
+### Reduce mottling in a fill
+
+Add `--reduce-mottling` to the inference command. The mode works with existing
+RF96 checkpoints. For each tile it generates four flows from independent noise
+and averages the clean-image estimates at flow time `t = 0.75`. It preserves
+the input exactly outside the inpainting mask and records the mode in the
+output JSON. It uses 64 network evaluations per tile, compared with 20 for
+standard inference.
+
+In paired tests with the 120,000-step checkpoint, the late part of the flow
+increased the error on known targets. Finer numerical integration left that
+behavior in place. Early estimates and averaging reduced seed-dependent
+mottling and improved reconstruction on larger synthetic holes. Averaging can
+also soften uncertain anatomy. Review the cortex where the lesion crosses
+multiple folds.
+
+### Experimental cortical-structure fine-tune
+
+The experimental `mixed_rf_4090_cortex.yaml` fine-tunes a trained RF96 model
+with a clean-image reconstruction loss, multi-scale cortical edge supervision,
+and a smooth-white-matter penalty. It uses the full audited four-domain cohort.
+The update is experimental: the local held-out comparison showed a modest gain
+from shared-volume inference, while adversarial loss and longer fine-tuning
+regressed. Keep this run in a new directory and review its generated validation
+images before using its checkpoint.
+
+On the training computer, set the config and warm-start from the trained
+checkpoint being compared. The run gets its own timestamped directory:
+
+```bash
+export STROKEFILL_MIXED_CONFIG=configs/mixed_rf_4090_cortex.yaml
+RUN="/deneb_disk/strokefill-runs/cortex_rf96_$(hostname)_$(date +%Y%m%d_%H%M%S)"
+mkdir -p "$RUN"
+bash scripts/train_mixed_rf_4090.sh "$RUN" \
+  --init-checkpoint /path/to/existing_run/best.pt 2>&1 | tee "$RUN/train.log"
+```
+
+The evaluated inference candidate is opt-in and uses the shared RF volume with
+a 35% cortex-only blend. It costs more network evaluations than standard tiled
+inference. Apply it to a trained checkpoint with:
+
+```bash
+python -m strokefill3d.mixed_rf.infer --prepared prepared_case \
+  --run "$RUN" --output inpainted_T1.nii.gz \
+  --shared-volume-cortex-blend 0.35
+```
+
+This setting improved average synthetic cortical-edge alignment by about 9%
+relative to independent-window filling in an eight-case experiment, while
+slightly lowering masked error and smooth-WM texture error. The matched
+NeuroLIT comparison remained close but did not establish parity; treat this as
+a research candidate and inspect the validation outputs.
+
 Inference uses Euler20 as in the 2D winner, two-voxel mask dilation, direct MRI
 conditioning, and MNI location. It handles large masks with owned tiles and
 preserves all voxels outside the effective mask. NIfTI output is in template

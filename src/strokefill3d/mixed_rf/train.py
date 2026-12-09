@@ -11,6 +11,7 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 import yaml
 from PIL import Image, ImageDraw
 from torch.utils.data import DataLoader
@@ -36,6 +37,73 @@ from .data import (
     observed_validation_target,
     validate_splits,
 )
+
+
+def masked_average(values, weight):
+    weight = weight.to(values.dtype)
+    return (values * weight).sum() / weight.sum().clamp_min(1)
+
+
+def blur3d(values):
+    kernel = values.new_tensor([1, 6, 15, 20, 15, 6, 1]) / 64
+    for axis in range(3):
+        shape = [1] * 5
+        shape[axis + 2] = 7
+        pad = [0] * 6
+        pad[4 - 2 * axis : 6 - 2 * axis] = [3, 3]
+        values = F.conv3d(
+            F.pad(values, pad, mode="replicate"), kernel.reshape(shape)
+        )
+    return values
+
+
+def structural_clean_loss(target, clean, mask, cortex, wm, cfg):
+    """Clean-estimate loss plus cortical edge and smooth-WM constraints."""
+    loss = masked_average((clean - target).square(), mask)
+    edge_terms = []
+    for axis in (2, 3, 4):
+        target_diff = target.diff(dim=axis)
+        clean_diff = clean.diff(dim=axis)
+        size = target.shape[axis] - 1
+        support = (
+            mask.narrow(axis, 0, size).bool()
+            & mask.narrow(axis, 1, size).bool()
+            & cortex.narrow(axis, 0, size).bool()
+            & cortex.narrow(axis, 1, size).bool()
+            & (target_diff.abs() > 0.12)
+        )
+        edge_terms.append(masked_average((clean_diff - target_diff).abs(), support))
+    edge_loss = torch.stack(edge_terms).mean()
+    residual = clean - target
+    wm_loss = masked_average((residual - blur3d(residual)).abs(), mask.bool() & wm.bool())
+
+    pyramid_terms = []
+    for scale, threshold in ((2, 0.06), (4, 0.04)):
+        target_scaled = F.avg_pool3d(target, scale, stride=scale)
+        clean_scaled = F.avg_pool3d(clean, scale, stride=scale)
+        mask_scaled = F.avg_pool3d(mask.float(), scale, stride=scale) > 0.98
+        cortex_scaled = F.avg_pool3d(cortex.float(), scale, stride=scale) > 0.5
+        for axis in (2, 3, 4):
+            target_diff = target_scaled.diff(dim=axis)
+            clean_diff = clean_scaled.diff(dim=axis)
+            size = target_scaled.shape[axis] - 1
+            support = (
+                mask_scaled.narrow(axis, 0, size)
+                & mask_scaled.narrow(axis, 1, size)
+                & cortex_scaled.narrow(axis, 0, size)
+                & cortex_scaled.narrow(axis, 1, size)
+                & (target_diff.abs() > threshold)
+            )
+            pyramid_terms.append(
+                masked_average((clean_diff - target_diff).abs(), support)
+            )
+    pyramid_loss = torch.stack(pyramid_terms).mean()
+    return (
+        loss
+        + cfg.get("edge_weight", 0.22) * edge_loss
+        + cfg.get("wm_weight", 0.12) * wm_loss
+        + cfg.get("multiscale_weight", 0.15) * pyramid_loss
+    )
 
 
 def fixed_validation(ds, count):
@@ -256,7 +324,13 @@ def main():
             ):
                 raise ValueError("Output is not empty")
             atomic_json(dict(identity, host=socket.gethostname()), meta)
-        ds = MixedPatches(train, cfg["patch_size"], cfg["seed"], cfg["volume_cache"])
+        ds = MixedPatches(
+            train,
+            cfg["patch_size"],
+            cfg["seed"],
+            cfg["volume_cache"],
+            structure_masks=cfg.get("loss_objective") == "structural_clean",
+        )
         vd = MixedPatches(
             test if args.evaluate_test else val, cfg["patch_size"], cfg["seed"] + 1, 1
         )
@@ -312,9 +386,19 @@ def main():
                 else:
                     raise ValueError(f"Cannot safely expand warm-start tensor {key}")
             model.load_state_dict(expanded)
+            zeroed_input_channels = max(
+                0,
+                cfg["model"]["in_channels"]
+                - init_saved["model_config"]["in_channels"],
+            )
             print(
                 "WARM_START",
-                json.dumps({"checkpoint": init_identity, "new_prior_channels_zeroed": True}),
+                json.dumps(
+                    {
+                        "checkpoint": init_identity,
+                        "zero_initialized_input_channels": zeroed_input_channels,
+                    }
+                ),
                 flush=True,
             )
         ema = copy.deepcopy(model).eval().requires_grad_(False)
@@ -402,16 +486,35 @@ def main():
                     else None
                 )
                 v = velocity(model, state, image, mask, coords, t, tissue_priors)
-                residual = v - target + noise
-                loss_map = residual.square()
-                if cfg.get("loss_objective", "current_clean") == "uniform_clean":
-                    loss_map = loss_map * (1 - t[:, None, None, None, None]).square()
-                elif cfg.get("loss_objective", "current_clean") != "current_clean":
-                    raise ValueError("Unsupported loss_objective")
-                loss = (
-                    (loss_map * mask).flatten(1).sum(1)
-                    / mask.flatten(1).sum(1).clamp_min(1)
-                ).mean() / accumulation
+                loss_objective = cfg.get("loss_objective", "current_clean")
+                if loss_objective == "structural_clean":
+                    clean = torch.where(
+                        mask > 0,
+                        state
+                        + (1 - t[:, None, None, None, None]) * v,
+                        image,
+                    )
+                    loss = structural_clean_loss(
+                        target,
+                        clean,
+                        mask,
+                        batch["cortex"].to(device),
+                        batch["wm"].to(device),
+                        cfg,
+                    ) / accumulation
+                else:
+                    residual = v - target + noise
+                    loss_map = residual.square()
+                    if loss_objective == "uniform_clean":
+                        loss_map = loss_map * (
+                            1 - t[:, None, None, None, None]
+                        ).square()
+                    elif loss_objective != "current_clean":
+                        raise ValueError("Unsupported loss_objective")
+                    loss = (
+                        (loss_map * mask).flatten(1).sum(1)
+                        / mask.flatten(1).sum(1).clamp_min(1)
+                    ).mean() / accumulation
                 if not torch.isfinite(loss):
                     raise RuntimeError("Nonfinite loss")
                 scaler.scale(loss).backward()

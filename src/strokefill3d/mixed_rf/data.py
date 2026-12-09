@@ -9,7 +9,12 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 import torch
-from scipy.ndimage import binary_erosion, distance_transform_edt
+from scipy.ndimage import (
+    binary_erosion,
+    distance_transform_edt,
+    maximum_filter,
+    minimum_filter,
+)
 from torch.utils.data import Dataset
 
 from strokefill3d.normal_prior.data import NormalPatches, check_grid, cortical_mask
@@ -154,9 +159,12 @@ class CleanDomain(NormalPatches):
 
 
 class MixedPatches(Dataset):
-    def __init__(self, manifest, patch_size, seed=2026, cache_size=2):
+    def __init__(
+        self, manifest, patch_size, seed=2026, cache_size=2, structure_masks=False
+    ):
         rows = read_rows(manifest)
         self.seed = seed
+        self.structure_masks = structure_masks
         self.domains = sorted({r["domain"] for r in rows})
         self.datasets = {}
         for domain in self.domains:
@@ -187,6 +195,20 @@ class MixedPatches(Dataset):
             except ValueError:
                 continue
             case.update(mask=mask, domain=domain)
+            if self.structure_masks:
+                patch = case["target"][0].numpy()
+                foreground = patch > -0.95
+                if not foreground.any():
+                    continue
+                depth = distance_transform_edt(foreground)
+                intensity_cut = np.quantile(patch[foreground], 0.65)
+                wm = (
+                    (patch > intensity_cut)
+                    & (depth > 4)
+                    & ((maximum_filter(patch, 5) - minimum_filter(patch, 5)) < 0.26)
+                )
+                case["cortex"] = torch.from_numpy((depth <= 19)[None].astype(np.float32))
+                case["wm"] = torch.from_numpy(wm[None].astype(np.float32))
             return case
         raise RuntimeError(
             f"Cannot place real cortical masks in {domain} clean patches"
