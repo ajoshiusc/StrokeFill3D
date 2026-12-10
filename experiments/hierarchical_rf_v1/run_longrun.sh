@@ -9,6 +9,8 @@ BASE="${STROKEFILL_BASE_CHECKPOINT:-/deneb_disk/strokefill-runs/mixed_rf96_full_
 test -d /deneb_disk || { echo "/deneb_disk is not mounted" >&2; exit 2; }
 test -f "$BASE" || { echo "Base 96-cube checkpoint not found: $BASE" >&2; exit 2; }
 test -f "$BANK/bank.json" || { echo "Prepared bank not found: $BANK; run prepare_bank.py first" >&2; exit 2; }
+python "$HERE/verify_bank.py" --bank-root "$BANK"
+python -c 'import torch; assert torch.cuda.is_available(), "CUDA GPU is not available"; print(torch.cuda.get_device_name(0))'
 
 mkdir -p "$RUN"
 coarse_resume=()

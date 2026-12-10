@@ -68,7 +68,8 @@ def batch_example(rng, device, directory, groups, row=None, augment=True):
         row = groups[domain][int(rng.integers(len(groups[domain])))]
     volume = np.load(directory / row["file"], mmap_mode="r")
     raw, labels = volume[0], volume[1]
-    mask = (labels & int(rng.choice((2, 4, 8)))) != 0
+    bit = 1 << (int(rng.integers(len(row["counts"]))) + 1)
+    mask = (labels & bit) != 0
     points = np.argwhere(mask)
     center = np.rint((points.min(0) + points.max(0)) / 2).astype(int)
     raw, lo = crop(raw, center, 0)

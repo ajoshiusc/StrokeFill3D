@@ -11,6 +11,7 @@ The source CSVs contain 1,501 training subjects (1,157 ATLAS, 159 ARC, 78 Epibio
 - Every subject in the training CSV is attempted; unusable subjects are recorded in `train/failures.json`.
 - All validation subjects are prepared separately.
 - Three fresh test subjects per domain are reserved under `final_holdout/`. Previously inspected synthetic test subjects are excluded. Training and validation scripts never read this directory.
+- Training subjects can have two or three viable mask shapes; samplers draw only from each subject's available masks. Validation and final-holdout subjects require all three.
 
 Expected storage is roughly 30 GB. The builder refuses to overwrite a nonempty bank unless `--overwrite` is supplied.
 
@@ -28,6 +29,8 @@ fi
 ```
 
 The bank build can be interrupted and restarted with `--overwrite`; successful `.npy` files are deterministic by subject path and can be regenerated. Check the accepted subject counts in `bank.json` and each split's `manifest.json` before training.
+
+Before any GPU updates, `run_longrun.sh` runs `verify_bank.py`. It checks all manifests, file shapes, actual mask-slot labels, subject disjointness, the fresh holdout membership, and the source row counts. It stops before training if the bank is incomplete or malformed.
 
 ## Train
 

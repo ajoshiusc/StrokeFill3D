@@ -42,7 +42,7 @@ class MaskBank:
         domain = rng.choice(tuple(self.groups))
         row = self.groups[domain][rng.integers(len(self.groups[domain]))]
         data = np.load(self.directory / row["file"], mmap_mode="r")
-        slot = int(rng.integers(3))
+        slot = int(rng.integers(len(row["counts"])))
         return data[0], data[1], 1 << (slot + 1), row["subject"]
 
 

@@ -96,7 +96,8 @@ def batch_example(rng, device, coarse, stage2, bank_dir, groups, row=None, augme
         row = groups[domain][int(rng.integers(len(groups[domain])))]
     vol = np.load(bank_dir / row["file"], mmap_mode="r")
     raw0, labels0 = vol[0], vol[1]
-    lesion0 = (labels0 & int(rng.choice((2, 4, 8)))) != 0
+    bit = 1 << (int(rng.integers(len(row["counts"]))) + 1)
+    lesion0 = (labels0 & bit) != 0
     pts = np.argwhere(lesion0)
     center = np.rint((pts.min(0) + pts.max(0)) / 2).astype(int)
     raw, lo = crop(raw0, center, 0)
