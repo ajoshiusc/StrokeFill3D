@@ -20,7 +20,11 @@ On the training machine, with `/deneb_disk` mounted and the existing StrokeFill3
 
 ```bash
 cd ~/Projects/StrokeFill3D
-python experiments/hierarchical_rf_v1/prepare_bank.py --workers 8
+if [ ! -f /deneb_disk/data/stroke_inpainting/hierarchical_rf_v1_bank/bank.json ]; then
+  python experiments/hierarchical_rf_v1/prepare_bank.py --workers 8
+else
+  echo "Hierarchical RF bank is already prepared on /deneb_disk."
+fi
 ```
 
 The bank build can be interrupted and restarted with `--overwrite`; successful `.npy` files are deterministic by subject path and can be regenerated. Check the accepted subject counts in `bank.json` and each split's `manifest.json` before training.
