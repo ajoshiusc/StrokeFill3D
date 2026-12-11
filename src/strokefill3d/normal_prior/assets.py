@@ -16,7 +16,7 @@ ASSETS = {
     "template": (
         "tpl-MNI152NLin2009aSym_res-1_T1w.nii.gz",
         "https://templateflow.s3.amazonaws.com/tpl-MNI152NLin2009aSym/tpl-MNI152NLin2009aSym_res-1_T1w.nii.gz",
-        "e0bdd27231960b3e930e86cf72b0d6bcf4a7d9e5195fb97e4c8f826f8d59c6e7",
+        "f780d5f171108760f2058ea7d7e90769b5efec189dce012fcd1809c3ef32b161",
     ),
     "template_mask": (
         "tpl-MNI152NLin2009aSym_res-1_desc-brain_mask.nii.gz",
