@@ -200,7 +200,7 @@ python -m strokefill3d.mixed_rf.infer --prepared prepared_case \
 This setting improved average synthetic cortical-edge alignment by about 9%
 relative to independent-window filling in an eight-case experiment, while
 slightly lowering masked error and smooth-WM texture error. The matched
-NeuroLIT comparison remained close but did not establish parity; treat this as
+The external-method comparison remained close but did not establish parity; treat this as
 a research candidate and inspect the validation outputs.
 
 Inference uses Euler20 as in the 2D winner, two-voxel mask dilation, direct MRI

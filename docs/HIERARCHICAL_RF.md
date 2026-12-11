@@ -66,9 +66,9 @@ The public checkpoint files download on demand from the configured Hugging Face 
 
 ## Example and validation notes
 
-![Simulated cortical lesion on an external validation cohort scan: intact reference, masked input, RF96 baseline, hierarchical RF, and NeuroLIT](images/hierarchical_simulated_example.png)
+![Simulated cortical lesion on an external validation cohort scan: intact reference, masked input, RF96 baseline, hierarchical RF, and external comparator](images/hierarchical_simulated_example.png)
 
-The lesion is simulated on an intact validation scan. Rows show axial, coronal, and sagittal views. The columns show the known target, masked input, the 120k-step RF96 baseline, the best hierarchical stage 3 checkpoint (step 17k), and NeuroLIT. Cyan outlines the synthetic fill mask; orange marks a separate pre-existing injury region excluded from the simulated-mask comparison. This example was inspected during model development and checkpoint selection, so it is not an independent final evaluation. The simulation demonstrates the comparison setup; it does not establish clinical or patient-specific recovery accuracy.
+The lesion is simulated on an intact validation scan. Rows show axial, coronal, and sagittal views. The columns show the known target, masked input, the 120k-step RF96 baseline, the best hierarchical stage 3 checkpoint (step 17k), and an external comparator. Cyan outlines the synthetic fill mask; orange marks a separate pre-existing injury region excluded from the simulated-mask comparison. This example was inspected during model development and checkpoint selection, so it is not an independent final evaluation. The simulation demonstrates the comparison setup; it does not establish clinical or patient-specific recovery accuracy.
 
 The repository figure omits subject identifiers and does not include the source NIfTI or lesion files.
 

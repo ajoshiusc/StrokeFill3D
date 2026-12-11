@@ -34,9 +34,9 @@ The command first checks local checkpoint locations, then downloads the three fi
 
 ## Simulated-lesion examples
 
-These are synthetic cortical masks placed on an external validation cohort T1 scan. Because the tissue was intact before masking, the original scan provides a known reference for the simulated region. The figure compares that reference, the masked input, the earlier RF96 checkpoint, the hierarchical model, and NeuroLIT in three planes. It is a development validation example used during model selection, not an independent final test.
+These are synthetic cortical masks placed on an external validation cohort T1 scan. Because the tissue was intact before masking, the original scan provides a known reference for the simulated region. The figure compares that reference, the masked input, the earlier RF96 checkpoint, the hierarchical model, and an external comparator in three planes. It is a development validation example used during model selection, not an independent final test.
 
-![Simulated cortical lesion: reference, masked input, RF96 baseline, hierarchical RF, and NeuroLIT](docs/images/hierarchical_simulated_example.png)
+![Simulated cortical lesion: reference, masked input, RF96 baseline, hierarchical RF, and external comparator](docs/images/hierarchical_simulated_example.png)
 
 No subject identifier or raw NIfTI is included in this repository. See [validation example notes](docs/HIERARCHICAL_RF.md#example-and-validation-notes).
 
