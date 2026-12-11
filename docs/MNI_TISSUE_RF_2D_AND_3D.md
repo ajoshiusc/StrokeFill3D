@@ -7,7 +7,7 @@ MNI152NLin2009aSym gray-matter, white-matter, and CSF probability channels.
 Each arm used 2,500 updates, the same 1,024 lesion-free target patches, real
 lesion-shaped synthetic masks, matched initialization, and two identical
 validation noise seeds. Validation used 64 synthetic holes from held-out
-subjects (16 patches per dataset across ATLAS, EPISURG, EPIBIOS, and ARC).
+subjects (16 patches per dataset across primary stroke cohort, external surgical cohort, external clinical cohort, and external validation cohort).
 
 | Objective | MNI tissue maps | Masked MAE ↓ | Gradient MAE ↓ | Masked SSIM ↑ |
 |---|---:|---:|---:|---:|
@@ -19,9 +19,9 @@ subjects (16 patches per dataset across ATLAS, EPISURG, EPIBIOS, and ARC).
 | Direct velocity | Yes | 0.2402 | 0.1333 | 0.4494 |
 
 The uniform clean-image loss improved all three metrics over the current loss
-without atlas inputs. Adding tissue maps gave a further aggregate improvement
+without primary stroke cohort inputs. Adding tissue maps gave a further aggregate improvement
 in MAE and SSIM, with nearly unchanged gradient error. The tissue-map benefit
-varied by dataset: EPIBIOS and ARC improved; ATLAS and EPISURG were slightly
+varied by dataset: external clinical cohort and external validation cohort improved; primary stroke cohort and external surgical cohort were slightly
 mixed. The sample is small (two held-out participants per dataset), so this is
 promising evidence for a 3D run, not proof of generalization or anatomical
 recovery in real lesions.
@@ -40,13 +40,12 @@ the three new tissue-map input weights start at zero. The optimizer and EMA
 are new. Existing run directories and checkpoints remain untouched.
 
 The shared maps are stored in
-`/deneb_disk/data/stroke_inpainting/priors/mni152nl09asym1mm/`. Their NIfTI
+`$STROKEFILL_DATA_ROOT/priors/mni152nl09asym1mm/`. Their NIfTI
 shape, affine, values, and hashes are checked. Training, fixed validation, and
 inference use the same maps. A preflight run verifies checkpoint expansion,
 prior crops, training, generation validation, and saving before a long run.
 
-On the 4090 computer, after updating the checkout and confirming that
-`/deneb_disk` is mounted, run a fresh preflight and then the long run:
+On the training computer, set `STROKEFILL_DATA_ROOT` and `STROKEFILL_RUN_ROOT` to writable locations, then run a fresh preflight and the long run:
 
 ```bash
 git pull --ff-only
@@ -55,7 +54,7 @@ python -m pip install -e . --no-deps
 PREFLIGHT="/tmp/strokefill_tissue_preflight_$(hostname)_$(date +%Y%m%d_%H%M%S)"
 bash scripts/train_mixed_rf_tissue_4090.sh "$PREFLIGHT" --preflight
 
-RUN="/deneb_disk/strokefill-runs/mixed_rf96_tissue_$(hostname)_$(date +%Y%m%d_%H%M%S)"
+RUN="${STROKEFILL_RUN_ROOT:-$PWD/runs}/mixed_rf96_tissue_$(hostname)_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$RUN"
 printf '%s\n' "$RUN"
 bash scripts/train_mixed_rf_tissue_4090.sh "$RUN" 2>&1 | tee "$RUN/train.log"

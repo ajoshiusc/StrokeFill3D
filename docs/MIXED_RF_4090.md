@@ -8,7 +8,7 @@ visible MRI, mask, and MNI coordinates. This is still rectified flow. It has
 no separate autoencoder stage and starts with fresh 3D weights. Previous latent
 prior checkpoints cannot be resumed in this trainer.
 
-The 2D experiment showed modest improvements across EPISURG, EPIBIOS, and ARC.
+The 2D experiment showed modest improvements across external surgical cohort, external clinical cohort, and external validation cohort.
 This supports a 3D experiment, but does not establish 3D quality. Monitor the
 fixed validation images, particularly sulci and gyri in external datasets.
 
@@ -22,7 +22,7 @@ python -m pip install -e . --no-deps
 ```
 
 No new training dependencies are needed. Full-cohort preparation writes the shared dataset to
-`/deneb_disk/data/stroke_inpainting/mixed_rf_v2`. If the disk is mounted elsewhere,
+`$STROKEFILL_MIXED_DATA`. If the disk is mounted elsewhere,
 prepare a new cohort at that mount using `STROKEFILL_MIXED_DATA`. CSV paths and
 completion hashes are frozen, so editing published CSV files is refused.
 
@@ -41,7 +41,7 @@ Start the long run in a persistent terminal session (for example, an existing
 from other computers and all previous runs:
 
 ```bash
-RUN="/deneb_disk/strokefill-runs/mixed_rf96_full_$(hostname)_$(date +%Y%m%d_%H%M%S)"
+RUN="${STROKEFILL_RUN_ROOT:-$PWD/runs}/mixed_rf96_$(hostname)_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$RUN"
 printf '%s\n' "$RUN"
 bash scripts/train_mixed_rf_4090.sh "$RUN" 2>&1 | tee "$RUN/train.log"
@@ -83,7 +83,7 @@ bash scripts/train_mixed_rf_4090.sh "$RUN" --evaluate-test
 The full cohort has separate participants for training, validation, and test in
 all four datasets. External splits use a reproducible 80/10/10 division; repeated
 scans from a person stay together and one scan is selected per person. The
-original ATLAS split is retained. These are development holdouts, not a claim of
+original training split is retained. These are development holdouts, not a claim of
 independent clinical validation.
 
 ## Prepare the full cohort
@@ -96,19 +96,19 @@ recorded separately. Missing labels are never interpreted as normal brain.
 
 ```bash
 python scripts/prepare_mixed_cohort.py \
-  --output /deneb_disk/data/stroke_inpainting/mixed_rf_v2 \
+  --output "$STROKEFILL_MIXED_DATA" \
   --synthstrip-weights /path/to/synthstrip.1.pt \
   --template /path/to/MNI_T1.nii.gz \
   --template-mask /path/to/MNI_brain_mask.nii.gz
 python scripts/audit_mixed_cohort.py \
-  --data /deneb_disk/data/stroke_inpainting/mixed_rf_v2
+  --data "$STROKEFILL_MIXED_DATA"
 ```
 
 This uses the existing Python preprocessing dependencies. T2/FLAIR injury masks
 are registered to the same-session T1 using mutual information; T1 images then
 undergo brain extraction, N4 correction, and affine registration to the exact
-training grid. All supplied EPISURG rater masks are combined conservatively.
-ARC uses its supplied manual injury labels rather than automatic predictions.
+training grid. All supplied external surgical cohort rater masks are combined conservatively.
+The external validation cohort uses its supplied manual injury labels rather than automatic predictions.
 The audit checks four lesion-free 96-cube targets from every included scan and
 writes anatomical QC images under `qc/`. Review these images for registration
 and mask errors; automatic checks cannot prove that all injury is annotated.
@@ -122,12 +122,12 @@ pilot checkpoint with changed manifests.
 
 ## Data rules
 
-- Half the requested patches come from ATLAS. The other half is shared across
-  EPISURG, EPIBIOS, and ARC. Each external cohort uses one scan per person.
+- Half the requested patches come from primary stroke cohort. The other half is shared across
+  external surgical cohort, external clinical cohort, and external validation cohort. Each external cohort uses one scan per person.
 - The **entire target patch** must avoid every labeled lesion and a 5-mm 3D
   exclusion margin. This is stricter than masking the lesion out of the loss.
 - Brain-only intensity scaling uses p1/p99 of observed, lesion-excluded voxels.
-  Preprocessing and inference use the same scaling and grid. ATLAS foreground
+  Preprocessing and inference use the same scaling and grid. primary stroke cohort foreground
   comes from its provided skull-stripped T1; external scans have brain masks.
 - Training masks come only from training participants' real binary injury
   contours, placed over normal-appearing cortical regions. No ellipse fallback
@@ -181,7 +181,7 @@ checkpoint being compared. The run gets its own timestamped directory:
 
 ```bash
 export STROKEFILL_MIXED_CONFIG=configs/mixed_rf_4090_cortex.yaml
-RUN="/deneb_disk/strokefill-runs/cortex_rf96_$(hostname)_$(date +%Y%m%d_%H%M%S)"
+RUN="${STROKEFILL_RUN_ROOT:-$PWD/runs}/cortex_rf96_$(hostname)_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$RUN"
 bash scripts/train_mixed_rf_4090.sh "$RUN" \
   --init-checkpoint /path/to/existing_run/best.pt 2>&1 | tee "$RUN/train.log"
@@ -206,5 +206,6 @@ a research candidate and inspect the validation outputs.
 Inference uses Euler20 as in the 2D winner, two-voxel mask dilation, direct MRI
 conditioning, and MNI location. It handles large masks with owned tiles and
 preserves all voxels outside the effective mask. NIfTI output is in template
-space. Existing `strokefill-inpaint` continues to load the older latent-prior
-model and is not the entry point for this new checkpoint format.
+space. The current default `strokefill-inpaint` command runs the later
+hierarchical model. To reproduce this RF96 baseline, continue to call
+`python -m strokefill3d.mixed_rf.infer` directly.

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import argparse
 import csv
 import json
@@ -12,16 +14,13 @@ import nibabel as nib
 import numpy as np
 from scipy.ndimage import binary_dilation, binary_erosion
 
-DATA = Path("/deneb_disk/data/stroke_inpainting/mixed_rf_v2")
-DEFAULT_OUT = Path("/deneb_disk/data/stroke_inpainting/hierarchical_rf_v1_bank")
+DATA_ROOT = Path(os.environ.get("STROKEFILL_DATA_ROOT", "data"))
+DATA = Path(os.environ.get("STROKEFILL_MIXED_DATA", DATA_ROOT / "mixed_rf_v2"))
+DEFAULT_OUT = Path(os.environ.get("STROKEFILL_HIER_BANK", DATA_ROOT / "hierarchical_rf_v1_bank"))
 CASE_ROOT = Path(__file__).resolve().parents[1] / "large_cortical_rf" / "cases"
 DOMAINS = ("atlas", "arc", "epibios", "episurg")
 SHAPE = (197, 233, 189)
 ORIGIN = (-98, -134, -72)
-PREVIOUS_TEST_SUBJECTS = {
-    "arc:sub-M2265", "arc:sub-M2103", "atlas:sub-r038s022", "atlas:sub-r038s025",
-    "epibios:3_17_0135", "epibios:3_24_0179", "episurg:sub-0324", "episurg:sub-0133",
-}
 
 
 def read(path: str | None, mask=False):
@@ -107,6 +106,14 @@ def previously_used_sources():
     return sources
 
 
+def previous_test_subjects():
+    """Read optional private subject keys used to keep prior test cases held out."""
+    filename = os.environ.get("STROKEFILL_PREVIOUS_TEST_SUBJECTS_FILE")
+    if not filename:
+        return set()
+    return {line.strip() for line in Path(filename).read_text().splitlines()
+            if line.strip() and not line.lstrip().startswith("#")}
+
 def run_split(split, rows, out, workers, seed, n_per_domain=None):
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
@@ -157,13 +164,15 @@ def main():
     for split in ("train", "val", "test"):
         with (args.data / f"{split}.csv").open() as f:
             splits[split] = list(csv.DictReader(f))
-    # Keep the prior displayed synthetic cases out of the fresh final holdout.
+    # Keep prior displayed cases out of the fresh holdout when a private list is supplied.
+    previous_subjects = previous_test_subjects()
     fresh_test = [r for r in splits["test"]
-                  if Path(r["healthy_t1"]) not in used and r["subject"] not in PREVIOUS_TEST_SUBJECTS]
+                  if Path(r["healthy_t1"]) not in used and r["subject"] not in previous_subjects]
     manifest = {"source_data": str(args.data), "seed": args.seed,
                 "train_csv_rows": len(splits["train"]), "validation_csv_rows": len(splits["val"]),
                 "test_csv_rows": len(splits["test"]), "holdout_excluded_prior_cases": len(splits["test"])-len(fresh_test),
-                "split_policy": "subject-disjoint train/val/test CSVs; prior test cases excluded from fresh holdout"}
+                "prior_subject_list_supplied": bool(previous_subjects),
+                "split_policy": "subject-disjoint train/val/test CSVs; optional private prior-case exclusions"}
     (args.output / "bank.json").write_text(json.dumps(manifest, indent=2))
     run_split("train", splits["train"], args.output / "train", args.workers, args.seed)
     run_split("val", splits["val"], args.output / "val", args.workers, args.seed + 1, args.val_per_domain)

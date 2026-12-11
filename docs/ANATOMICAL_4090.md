@@ -75,7 +75,7 @@ The default cap is 120,000 successful optimizer updates or 80 cumulative epochs,
 
 ## Inference from the new checkpoint
 
-Supply the same ATLAS3 preprocessed 1-mm MNI-space image and its aligned lesion mask:
+Supply the same primary stroke cohort preprocessed 1-mm MNI-space image and its aligned lesion mask:
 
 ```bash
 strokefill-infer --image /path/to/MNI_T1w.nii.gz --mask /path/to/MNI_lesion_mask.nii.gz \

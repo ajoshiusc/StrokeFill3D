@@ -2,11 +2,12 @@
 set -euo pipefail
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-BANK="${STROKEFILL_HIER_BANK:-/deneb_disk/data/stroke_inpainting/hierarchical_rf_v1_bank}"
-RUN="${STROKEFILL_HIER_RUN:-/deneb_disk/strokefill-runs/hierarchical_rf_v1}"
-BASE="${STROKEFILL_BASE_CHECKPOINT:-/deneb_disk/strokefill-runs/mixed_rf96_full_biglabgpu_20261128_112612/step_00120000.pt}"
+DATA_ROOT="${STROKEFILL_DATA_ROOT:-$HERE/../../data}"
+BANK="${STROKEFILL_HIER_BANK:-$DATA_ROOT/hierarchical_rf_v1_bank}"
+RUN="${STROKEFILL_HIER_RUN:-$HERE/../../runs/hierarchical_rf_v1}"
+BASE="${STROKEFILL_BASE_CHECKPOINT:-$DATA_ROOT/checkpoints/rf96_base.pt}"
 
-test -d /deneb_disk || { echo "/deneb_disk is not mounted" >&2; exit 2; }
+test -f "$BASE" || { echo "Base 96-cube checkpoint not found: $BASE (set STROKEFILL_BASE_CHECKPOINT)" >&2; exit 2; }
 test -f "$BASE" || { echo "Base 96-cube checkpoint not found: $BASE" >&2; exit 2; }
 test -f "$BANK/bank.json" || { echo "Prepared bank not found: $BANK; run prepare_bank.py first" >&2; exit 2; }
 python "$HERE/verify_bank.py" --bank-root "$BANK"

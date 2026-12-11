@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import argparse
 import json
 import sys
@@ -13,7 +15,7 @@ import torch.nn.functional as F
 
 HERE = Path(__file__).resolve().parent
 PROJECT_ROOT = next((p for p in HERE.parents if (p / "src" / "strokefill3d").is_dir()),
-                    Path("/home/ajoshi/Projects/StrokeFill3D"))
+                    HERE.parents[1])
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from context_flow import build_model as build_coarse, coords_from_origin, sample as sample_coarse
 from strokefill3d.mixed_rf.core import sample
@@ -23,9 +25,10 @@ from strokefill3d.normal_prior.external_infer import extract_patch, plan_tiles
 ORIGIN = np.array([-98, -134, -72], dtype=np.float32)
 CTX = 192
 DOMAINS = ("atlas", "arc", "epibios", "episurg")
-DEFAULT_BANK = Path("/deneb_disk/data/stroke_inpainting/hierarchical_rf_v1_bank")
-DEFAULT_RUN = Path("/deneb_disk/strokefill-runs/hierarchical_rf_v1")
-DEFAULT_BASE = Path("/deneb_disk/strokefill-runs/mixed_rf96_full_biglabgpu_20261128_112612/step_00120000.pt")
+DATA_ROOT = Path(os.environ.get("STROKEFILL_DATA_ROOT", "data"))
+DEFAULT_BANK = Path(os.environ.get("STROKEFILL_HIER_BANK", DATA_ROOT / "hierarchical_rf_v1_bank"))
+DEFAULT_RUN = Path(os.environ.get("STROKEFILL_HIER_RUN", "runs/hierarchical_rf_v1"))
+DEFAULT_BASE = Path(os.environ.get("STROKEFILL_BASE_CHECKPOINT", DATA_ROOT / "checkpoints" / "rf96_base.pt"))
 
 
 def crop(array, start, fill):

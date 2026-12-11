@@ -1,86 +1,51 @@
 # StrokeFill3D
 
-StrokeFill3D is research software for filling missing regions in 3D T1 brain MRI. It uses a 3D autoencoder and a rectified-flow model trained to generate latent codes for normal brain tissue. During inpainting, the model fits its generated anatomy to the visible MRI around a stroke mask. The fill is an estimate; the healthy anatomy hidden by a real stroke is unknown.
+StrokeFill3D is research software for estimating missing tissue in 3D T1 brain MRI. Its default method is a **three-scale 3D rectified-flow model**: a 4 mm model proposes broad anatomy, a 2 mm model refines that guide, and a 1 mm model fills the lesion using the guide and surrounding T1 context. The observed image is copied back outside the fill mask.
 
-## Model overview
+The output is an anatomical estimate. A real stroke hides the healthy tissue needed to know the patient's exact pre-stroke folds, so plausible gyri and sulci are not proof of their original anatomy. This research software is not validated for clinical decisions.
 
-The autoencoder compresses each 96³ MRI patch to a 48³ latent grid. A rectified-flow prior learns to generate complete normal-tissue codes from Gaussian noise, using MNI position as a location cue. At inference, the initial noise is adjusted to match visible MRI intensities and neighboring gradients. A frozen decoder turns the fitted code into an MRI patch, and observed voxels are copied back unchanged.
+## Model
 
-![StrokeFill3D training and inference architecture](docs/images/model_overview.svg)
+![Three-scale hierarchical rectified-flow architecture](docs/images/hierarchical_rf_pipeline.svg)
 
-## Example result
+The coarse and middle stages predict low-resolution structure from visible context and lesion location. The fine stage uses the upsampled guide, the masked T1, coordinates in template space, and a rectified-flow trajectory to generate 1 mm detail. Overlapping 96³ windows cover larger masks; each masked voxel is written once, without averaging predictions across windows.
 
-This real cortical-stroke example compares the masked input, original T1, and inpainted T1 in coronal, sagittal, and axial views. It uses a saved checkpoint, two-voxel mask dilation, 32 flow steps, and 240 source-fitting updates. The larger inference budget reduced the visible-context fitting error but did not clearly sharpen cortical folds. The original tissue inside the lesion is unavailable for comparison.
+## Quick start
 
-![Masked input, original T1, and inpainted T1 example](docs/images/real_stroke_example.png)
-
-More about the example and how to run inference: [real-stroke guide](docs/REAL_STROKE_EXAMPLE.md).
-
-## Use a scan from another dataset
-
-External T1 preprocessing needs only Python packages. Install the preprocessing extra once:
+Install the Python package and preprocessing support in the model's environment:
 
 ```bash
 python -m pip install -e '.[preprocess]'
 ```
 
-Then prepare a T1 and its aligned binary lesion mask, and run a trained model:
+Then supply a 3D T1 NIfTI and an aligned binary or labeled lesion mask:
 
 ```bash
-strokefill-prepare --image T1.nii.gz --lesion-labels lesion_mask.nii.gz \
-  --labels 1 --output-dir prepared_case
-strokefill-inpaint --prepared prepared_case --run /path/to/trained_run \
-  --output inpainted_T1.nii.gz
+strokefill-inpaint \
+  --image /path/to/T1.nii.gz \
+  --lesion-mask /path/to/lesion_mask.nii.gz \
+  --labels 1 \
+  --output /path/to/inpainted_MNI_T1.nii.gz
 ```
 
-SimpleITK handles bias correction and affine alignment. Brain extraction runs in PyTorch. The template and skull-stripping weights are downloaded into a verified cache on first use; the trained inpainting checkpoint must be supplied separately. No ANTs, FreeSurfer, FSL, BrainSuite or Docker installation is needed. A reviewed brain mask can be supplied instead. Results are in template space. See the [external-data guide](docs/EXTERNAL_DATA.md) for offline use, inputs, QC and limitations.
+The command runs brain extraction, N4 bias correction, affine alignment to the model's MNI template, and inpainting. It keeps the preparation and quality-control files beside the output in `inpainted_MNI_T1.nii.gz.prepared/`. Inspect the prepared T1 and mask before using the fill. The output is in MNI template space. The default expands the mask by two voxels; voxels outside that expanded mask are preserved from the prepared T1.
 
-## Training on an NVIDIA GPU
+The command first checks local checkpoint locations, then downloads the three files from the configured Hugging Face model repository. Use `--model-dir` to point to a local checkpoint directory when working offline. See the [hierarchical inpainting guide](docs/HIERARCHICAL_RF.md) for model setup, offline use, mask requirements, and output files.
 
-The new mixed-dataset training experiment uses a **conditional image-space
-rectified-flow model with 96³ patches**, based on the latest 2D comparison.
-It adds lesion-excluded EPISURG, EPIBIOS, and ARC targets, brain-based intensity
-normalization, real cortical hide-mask shapes, and validation per dataset.
-See the [mixed-dataset training guide](docs/MIXED_RF_4090.md) for the staged
-data, launch, resume, and inference commands. This candidate starts fresh and
-uses a different checkpoint format from the latent-prior model described above.
+## Simulated-lesion examples
 
-The follow-up 96³ run adds MNI152 gray-matter, white-matter, and CSF probability
-maps and uses the better-performing uniform clean-image RF loss from a paired
-2D ablation. It warm-starts the existing image-space RF checkpoint with a fresh
-optimizer and a new run directory. See the [tissue-prior experiment guide](docs/MNI_TISSUE_RF_2D_AND_3D.md)
-for the comparison, preflight, and launch commands.
+These are synthetic cortical masks placed on an external validation cohort T1 scan. Because the tissue was intact before masking, the original scan provides a known reference for the simulated region. The figure compares that reference, the masked input, the earlier RF96 checkpoint, the hierarchical model, and NeuroLIT in three planes. It is a development validation example used during model selection, not an independent final test.
 
-The full training instructions target a computer with an **NVIDIA GeForce RTX 4090 graphics card (GPU)**. The model uses 96³ MRI patches. Smaller GPUs can run the software preflight but may not have enough memory or speed for full training. The guide explains installation, data setup, preflight, training, resume, validation, and inference: [4090 training guide](docs/NORMAL_PRIOR_4090.md).
+![Simulated cortical lesion: reference, masked input, RF96 baseline, hierarchical RF, and NeuroLIT](docs/images/hierarchical_simulated_example.png)
 
-The basic setup is:
+No subject identifier or raw NIfTI is included in this repository. See [validation example notes](docs/HIERARCHICAL_RF.md#example-and-validation-notes).
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-# Install a CUDA-enabled PyTorch 2.6 wheel compatible with the installed NVIDIA driver.
-python -m pip install -e .
-```
+## Training and previous methods
 
-Set `STROKEFILL_DATA_ROOT` to the directory containing authorized MRI data and manifests. The preflight command checks execution; it uses untrained weights and does not produce a quality result.
+The hierarchical training pipeline and its checkpoints are documented in [experiments/hierarchical_rf_v1](experiments/hierarchical_rf_v1/README.md). The earlier mixed-data RF96 and latent-prior workflows remain available for comparison; they are no longer the default `strokefill-inpaint` method. See the [mixed RF guide](docs/MIXED_RF_4090.md) and [normal-prior training guide](docs/NORMAL_PRIOR_4090.md).
 
-```bash
-export STROKEFILL_DATA_ROOT=/path/to/data
-bash scripts/train_normal_prior_4090.sh /tmp/normal_prior_preflight --preflight
-```
+## Data and model availability
 
-## Data and validation
+MRI, masks, manifests, and checkpoints are not stored in Git. The [public model bundle](https://huggingface.co/ajoshimlmodels/strokefill3d-hierarchical-rf-v1) is downloaded from Hugging Face on first use; use `--model-dir` for a local copy when working offline.
 
-MRI scans, lesion masks, manifests, and trained model weights are not included. Dataset preparation and access requirements are described in the [data guide](docs/DATA.md). The training pipeline excludes real lesion regions from its normal-tissue targets and keeps a subject-level test set separate from training and validation.
-
-The software and training stages have functional checks, but trained 3D anatomical quality remains under evaluation. Plausible folds should not be interpreted as the patient's recovered pre-stroke anatomy. The [latest quality review](docs/QUALITY_REVIEW_20261127.md) explains why another long training run is not yet qualified. Earlier [2D development results](docs/NORMAL_CODE_RF_2D_20261126.md) remain available.
-
-## Further documentation
-
-- [3D training and inference on an NVIDIA RTX 4090](docs/NORMAL_PRIOR_4090.md)
-- [External T1 and TBI preprocessing and inference](docs/EXTERNAL_DATA.md)
-- [Data staging and manifests](docs/DATA.md)
-- [Real cortical-stroke inference example](docs/REAL_STROKE_EXAMPLE.md)
-- [2D prototype](experiments/normal_code_rf_2d/README.md)
-
-Licensed under Apache-2.0. Research software; not validated for clinical decisions.
+Licensed under Apache-2.0. See [data handling notes](docs/DATA.md) and [hierarchical inference guide](docs/HIERARCHICAL_RF.md).

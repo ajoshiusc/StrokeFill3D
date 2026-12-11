@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600" viewBox="0 0 1200 600" role="img" aria-labelledby="title desc">
+  <title id="title">StrokeFill3D hierarchical rectified-flow inpainting</title>
+  <desc id="desc">A T1 image and lesion mask are aligned to MNI space. A 4 millimeter rectified-flow model produces a coarse guide, a 2 millimeter model refines it, and a 1 millimeter model fills overlapping 96-cube windows. Observed voxels are copied unchanged.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0,0 L0,6 L9,3 z" fill="#486581"/></marker>
+    <style>
+      .title{font:700 27px sans-serif;fill:#102a43}.head{font:700 19px sans-serif;fill:#102a43}.body{font:15px sans-serif;fill:#243b53}.small{font:13px sans-serif;fill:#486581}.box{fill:#f0f7ff;stroke:#5b8def;stroke-width:2;rx:14}.flow{fill:#f3f0ff;stroke:#8165d6;stroke-width:2;rx:14}.final{fill:#edfff7;stroke:#2a9d74;stroke-width:2;rx:14}.arrow{stroke:#486581;stroke-width:3;fill:none;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1200" height="600" fill="#ffffff"/>
+  <text x="600" y="47" text-anchor="middle" class="title">Hierarchical 3D rectified-flow inpainting</text>
+  <text x="600" y="76" text-anchor="middle" class="small">Wide anatomy guides fine-scale generation; observed T1 voxels remain fixed.</text>
+  <rect x="40" y="150" width="220" height="155" class="box"/>
+  <text x="150" y="183" text-anchor="middle" class="head">Input MRI + mask</text>
+  <text x="150" y="215" text-anchor="middle" class="body">T1-weighted 3D NIfTI</text>
+  <text x="150" y="240" text-anchor="middle" class="body">Aligned lesion labels</text>
+  <text x="150" y="277" text-anchor="middle" class="small">Affine MNI preparation</text>
+  <path d="M260 228 H315" class="arrow"/>
+  <rect x="325" y="150" width="230" height="155" class="flow"/>
+  <text x="440" y="183" text-anchor="middle" class="head">Coarse RF</text>
+  <text x="440" y="215" text-anchor="middle" class="body">4 mm grid · 192 mm field</text>
+  <text x="440" y="242" text-anchor="middle" class="body">Broad anatomical layout</text>
+  <text x="440" y="277" text-anchor="middle" class="small">12 flow steps</text>
+  <path d="M555 228 H610" class="arrow"/>
+  <rect x="620" y="150" width="230" height="155" class="flow"/>
+  <text x="735" y="183" text-anchor="middle" class="head">RF refinement</text>
+  <text x="735" y="215" text-anchor="middle" class="body">2 mm grid · generated guide</text>
+  <text x="735" y="242" text-anchor="middle" class="body">Refined tissue structure</text>
+  <text x="735" y="277" text-anchor="middle" class="small">16 refinement updates</text>
+  <path d="M850 228 H905" class="arrow"/>
+  <rect x="915" y="150" width="245" height="155" class="flow"/>
+  <text x="1037" y="183" text-anchor="middle" class="head">Fine RF fill</text>
+  <text x="1037" y="215" text-anchor="middle" class="body">1 mm · overlapping 96³ windows</text>
+  <text x="1037" y="242" text-anchor="middle" class="body">Guide + visible T1 + mask</text>
+  <text x="1037" y="277" text-anchor="middle" class="small">20-step trajectory</text>
+  <path d="M1037 305 V380 H760" class="arrow"/>
+  <rect x="470" y="385" width="490" height="120" class="final"/>
+  <text x="715" y="421" text-anchor="middle" class="head">Inpainted MNI-space T1</text>
+  <text x="715" y="453" text-anchor="middle" class="body">Generated voxels inside the expanded mask</text>
+  <text x="715" y="480" text-anchor="middle" class="body">Original prepared voxels copied outside the mask</text>
+  <text x="50" y="545" class="small">Research estimate, not a reconstruction of a patient's exact pre-injury anatomy.</text>
+</svg>

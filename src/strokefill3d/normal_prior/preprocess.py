@@ -190,6 +190,7 @@ def prepare(args):
         }
         manifest = {
             "preprocessing_version": 2,
+            "lesion_labels": list(args.labels),
             "backend": "SimpleITK Python API",
             "backend_version": sitk.Version_VersionString(),
             "implementation_sha256": {

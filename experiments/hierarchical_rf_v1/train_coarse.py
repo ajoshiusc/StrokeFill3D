@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import argparse
 import copy
 import json
@@ -16,13 +18,15 @@ import torch.nn.functional as F
 
 HERE = Path(__file__).resolve().parent
 PROJECT_ROOT = next((p for p in HERE.parents if (p / "src" / "strokefill3d").is_dir()),
-                    Path("/home/ajoshi/Projects/StrokeFill3D"))
+                    HERE.parents[1])
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 from context_flow import build_model, coords_from_origin, predict_velocity
 from intensity_augment import augment_uint8
 
-DEFAULT_BANK = Path("/deneb_disk/data/stroke_inpainting/hierarchical_rf_v1_bank")
-DEFAULT_RUN = Path("/deneb_disk/strokefill-runs/hierarchical_rf_v1/coarse")
+DATA_ROOT = Path(os.environ.get("STROKEFILL_DATA_ROOT", "data"))
+RUN_ROOT = Path(os.environ.get("STROKEFILL_HIER_RUN", "runs/hierarchical_rf_v1"))
+DEFAULT_BANK = Path(os.environ.get("STROKEFILL_HIER_BANK", DATA_ROOT / "hierarchical_rf_v1_bank"))
+DEFAULT_RUN = RUN_ROOT / "coarse"
 ORIGIN = np.array([-98, -134, -72], dtype=np.float32)
 SCALE = 4
 CTX = 192

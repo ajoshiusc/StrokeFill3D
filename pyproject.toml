@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "MONAI normal-prior rectified-flow research code for 3D T1 MRI stroke lesion inpainting"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "Apache-2.0"}
+license = "Apache-2.0"
 dependencies = [
   "monai==1.5.2",
   "einops>=0.8,<1",
@@ -19,6 +19,7 @@ dependencies = [
   "PyYAML>=6,<7",
   "tqdm>=4.66,<5",
   "Pillow>=10,<13",
+  "huggingface_hub>=1.0,<2",
 ]
 
 [project.optional-dependencies]
@@ -28,7 +29,9 @@ preprocess = ["SimpleITK>=2.4,<3"]
 strokefill-train = "strokefill3d.train:main"
 strokefill-infer = "strokefill3d.infer:main"
 strokefill-prepare = "strokefill3d.normal_prior.preprocess:main"
-strokefill-inpaint = "strokefill3d.normal_prior.external_infer:main"
+strokefill-inpaint = "strokefill3d.hierarchical_rf.cli:main"
+strokefill-inpaint-normal-prior = "strokefill3d.normal_prior.external_infer:main"
+strokefill-inpaint-hierarchical = "strokefill3d.hierarchical_rf.cli:main"
 strokefill-download-assets = "strokefill3d.normal_prior.assets:main"
 
 [tool.setuptools.packages.find]

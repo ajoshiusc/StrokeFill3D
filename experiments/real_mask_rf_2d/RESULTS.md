@@ -2,7 +2,7 @@
 
 The fine-tune ran for 3,000 updates on the local RTX 2060 in about 5 minutes.
 It started from the 20,000-update native-image RF checkpoint. Targets came from
-the complete lesion-excluded ATLAS3 patch bank (3-voxel 3D exclusion margin).
+the complete lesion-excluded primary stroke cohort patch bank (3-voxel 3D exclusion margin).
 Medium-case binary contour slices were used for training; hard-case contours
 were held out. No lesion-case T1 intensities were read.
 

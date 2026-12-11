@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import argparse
 import csv
 import json
@@ -9,9 +11,9 @@ from pathlib import Path
 
 import numpy as np
 
-from prepare_bank import DOMAINS, PREVIOUS_TEST_SUBJECTS
+from prepare_bank import DOMAINS, previous_test_subjects
 
-DEFAULT_BANK = Path("/deneb_disk/data/stroke_inpainting/hierarchical_rf_v1_bank")
+DEFAULT_BANK = Path(os.environ.get("STROKEFILL_HIER_BANK", Path(os.environ.get("STROKEFILL_DATA_ROOT", "data")) / "hierarchical_rf_v1_bank"))
 EXPECTED_SHAPE = (2, 197, 233, 189)
 
 
@@ -79,7 +81,7 @@ def main():
     if any(hold["domains"][d] != 3 for d in DOMAINS):
         raise RuntimeError(f"Final holdout must contain three subjects per domain: {hold['domains']}")
     hold_ids = {r["subject"] for r in json.loads((root / "final_holdout" / "manifest.json").read_text())}
-    if hold_ids & PREVIOUS_TEST_SUBJECTS:
+    if hold_ids & previous_test_subjects():
         raise RuntimeError("Final holdout includes a previously inspected test subject")
     if len(train_csv) != 1501 or len(val_csv) != 126:
         raise RuntimeError(f"Unexpected source data counts: train={len(train_csv)} val={len(val_csv)}")

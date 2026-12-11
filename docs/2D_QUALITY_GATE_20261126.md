@@ -10,7 +10,7 @@ AE means autoencoder. The oracle diagnostic encodes the complete original normal
 
 ## Controlled evaluation
 
-- Actual ATLAS3 T1 data: nonlesional target patches from stroke scans, excluding known lesions and a surrounding margin. These are not healthy control subjects.
+- Actual primary stroke cohort T1 data: nonlesional target patches from stroke scans, excluding known lesions and a surrounding margin. These are not healthy control subjects.
 - 64×64 coronal patches at 1 mm; frozen evaluation targets and masks; single samples with seeds 909 and 910. No sample averaging or output sharpening.
 - Training expanded to 192 subjects. RF training coverage expanded to 2,304 coronal planes, 112,775 eligible crops, MNI y −80 through +52 mm. Three of the original four examples lay outside the earlier five-plane training range.
 - The four earlier examples are retained, including the very large partial mask. Sixteen additional cortical patches come from eight subjects outside training and checkpoint selection. They were selected from the existing validation pool; the reserved 196-subject test manifest was not touched.

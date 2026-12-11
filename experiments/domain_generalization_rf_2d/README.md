@@ -9,7 +9,7 @@ margin. Binary lesion or resection masks provide contour shapes only. They do
 not supply target intensities. Images are normalized within their brain masks
 using the 1st and 99th percentiles.
 
-The split holds out the two difficult EPISURG/EPIBIOS cases and holds out ARC
+The split holds out the two difficult external surgical cohort/external clinical cohort cases and holds out external validation cohort
 participants as groups, so repeat scans from one person cannot be split across
 training and evaluation. The paired evaluation hides real irregular contours
 inside complete normal-appearing patches. It is a synthetic benchmark with a
@@ -22,10 +22,10 @@ training draws, noise, masks, optimizer, and update count:
 - `hist_bias`: the same training plus a monotone histogram warp and a smooth
   multiplicative bias field.
 
-The evaluation compares both with the ATLAS-only checkpoint on held-out
-EPISURG, EPIBIOS, ARC, and ATLAS patches. All methods use the existing Euler20
+The evaluation compares both with the primary stroke cohort-only checkpoint on held-out
+external surgical cohort, external clinical cohort, external validation cohort, and primary stroke cohort patches. All methods use the existing Euler20
 sampler. Per-domain metrics and an image panel are produced by `evaluate.py`.
 
 The data-preparation command takes paths to MNI-aligned T1, brain, and lesion
-files, plus an explicit participant-level ARC split. No specific participant
+files, plus an explicit participant-level external validation cohort split. No specific participant
 IDs or local filesystem paths are built into the code.

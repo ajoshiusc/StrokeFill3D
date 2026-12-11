@@ -1,7 +1,7 @@
 # Real-mask 2D rectified-flow experiment
 
 This bounded experiment keeps the conditional rectified-flow model and changes
-the mask training distribution. Each target is a complete ATLAS3 T1 patch from
+the mask training distribution. Each target is a complete primary stroke cohort T1 patch from
 the lesion-excluded training bank (including its 3-voxel 3D lesion margin).
 Training and held-out lesion masks contribute binary 2D contour geometry only;
 the lesion cases' T1 intensities are never read. Medium-case contours form the

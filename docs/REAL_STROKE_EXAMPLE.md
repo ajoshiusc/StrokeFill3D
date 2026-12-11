@@ -1,5 +1,9 @@
 # Real cortical stroke example
 
+This historical example uses the earlier latent normal-prior model. The
+current default method and input command are documented in
+[hierarchical inference](HIERARCHICAL_RF.md).
+
 This page shows how to run the 3D normal-prior model on a T1 scan with a real cortical stroke mask. The figure is one example of the model's output; it does not show ground-truth anatomy inside the lesion.
 
 ![Masked T1, original scan, and model inpainting in three orthogonal views](images/real_stroke_example.png)

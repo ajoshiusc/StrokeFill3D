@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import json
 import sys
 import time
@@ -14,7 +16,7 @@ import torch.nn.functional as F
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
 PROJECT_ROOT = next((p for p in HERE.parents if (p / "src" / "strokefill3d").is_dir()),
-                    Path("/home/ajoshi/Projects/StrokeFill3D"))
+                    HERE.parents[1])
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 
 from context_flow import build_model as build_coarse, coords_from_origin, sample as sample_coarse
@@ -25,9 +27,11 @@ from intensity_augment import augment_uint8
 
 CTX = 192
 ORIGIN = np.array([-98, -134, -72], dtype=np.float32)
-DEFAULT_BANK = Path("/deneb_disk/data/stroke_inpainting/hierarchical_rf_v1_bank")
-DEFAULT_COARSE = Path("/deneb_disk/strokefill-runs/hierarchical_rf_v1/coarse/best.pt")
-DEFAULT_RUN = Path("/deneb_disk/strokefill-runs/hierarchical_rf_v1/stage2")
+DATA_ROOT = Path(os.environ.get("STROKEFILL_DATA_ROOT", "data"))
+RUN_ROOT = Path(os.environ.get("STROKEFILL_HIER_RUN", "runs/hierarchical_rf_v1"))
+DEFAULT_BANK = Path(os.environ.get("STROKEFILL_HIER_BANK", DATA_ROOT / "hierarchical_rf_v1_bank"))
+DEFAULT_COARSE = RUN_ROOT / "coarse" / "best.pt"
+DEFAULT_RUN = RUN_ROOT / "stage2"
 DOMAINS = ("atlas", "arc", "epibios", "episurg")
 MODEL_CONFIG = {
     "spatial_dims": 3,

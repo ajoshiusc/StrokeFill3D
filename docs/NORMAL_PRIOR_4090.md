@@ -65,10 +65,10 @@ The first command has to pass the gate before continuing. Changing the latent re
 
 The launcher reads authorized MRI data and manifests from the directory set by `STROKEFILL_DATA_ROOT`:
 
-- Training: `atlas3_train.csv`, 1,172 scans / 44 sites.
-- Training-only donor shapes: `atlas3_masks_train.csv`. Used to construct synthetic validation holes, not to train the complete-code RF.
-- Validation: `anatomical_v1/atlas3_val.csv`, 84 scans / 5 sites.
-- Reserved test: `anatomical_v1/atlas3_test.csv`, 196 scans / 6 sites. Only split metadata is checked; its images are not loaded in training or validation.
+- Training: `train_manifest.csv`, 1,172 scans / 44 sites.
+- Training-only donor shapes: `training_mask_manifest.csv`. Used to construct synthetic validation holes, not to train the complete-code RF.
+- Validation: `validation_manifest.csv`, 84 scans / 5 sites.
+- Reserved test: `test_manifest.csv`, 196 scans / 6 sites. Only split metadata is checked; its images are not loaded in training or validation.
 
 Targets are **nonlesional regions of stroke scans**, not a separate cohort of healthy controls. A full crop must avoid the paired real lesion and its three-voxel 3D exclusion margin. Sampling favors cerebral surface regions and includes some low-foreground boundary context. Fixed validation holes are at least eight voxels from the patch edge, contain at least 90% MRI foreground, and use cortical/sulcal anchors rather than cerebellar anchors. These geometric checks are not a segmentation-based guarantee that every hole represents a particular cortical structure.
 
@@ -107,6 +107,10 @@ bash scripts/train_normal_prior_4090.sh "$RUN" --resume --stage evaluate
 
 ## Real stroke inference
 
+This is the earlier latent normal-prior model. `strokefill-inpaint` now runs
+the hierarchical RF model; use `strokefill-inpaint-normal-prior` only for this
+normal-prior checkpoint.
+
 Input T1 and mask must already be registered to MNI in the same axis-aligned RAS 1-mm grid. `--mni` acknowledges that requirement; an affine check cannot establish successful registration. Normalization excludes all missing intensities.
 
 ```bash
@@ -129,7 +133,7 @@ All 23 main unit/regression tests and six portable 2D tests passed. The invarian
 
 The motivating [2D results](NORMAL_CODE_RF_2D_20261126.md) improved decoded structure but retained fold-placement errors. Plausible generated folds should not be interpreted as the patient's recovered pre-stroke anatomy.
 
-To repeat the private integration test (requires the authorized ATLAS manifests and CUDA):
+To repeat the private integration test (requires the authorized primary stroke cohort manifests and CUDA):
 
 ```bash
 python tests/run_normal_prior_integration.py --result /tmp/normal_prior_integration.json

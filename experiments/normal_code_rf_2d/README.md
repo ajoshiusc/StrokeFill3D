@@ -6,7 +6,7 @@ The frozen MONAI autoencoder is from this project's own training, not external p
 
 ## Observed result
 
-The completed 20,000-update experiment used 192 ATLAS3 training subjects, 2,304 coronal planes and 41,984 encoded nonlesional crops. Across seeds 909 and 910, masked SSIM improved approximately **0.301 → 0.410** on 16 fixed cortical patches from eight held-out subjects, and **0.417 → 0.499** on the earlier four examples. These changes combine a different prior, more training, better coverage and a different inference solver; they are not an isolated architecture ablation.
+The completed 20,000-update experiment used 192 primary stroke cohort training subjects, 2,304 coronal planes and 41,984 encoded nonlesional crops. Across seeds 909 and 910, masked SSIM improved approximately **0.301 → 0.410** on 16 fixed cortical patches from eight held-out subjects, and **0.417 → 0.499** on the earlier four examples. These changes combine a different prior, more training, better coverage and a different inference solver; they are not an isolated architecture ablation.
 
 Curved gray-matter bands are more visible, but some folds remain misplaced, a gray island can appear in white matter, and the largest partial-context example is unreliable. The AE oracle remains much better because it receives the complete original image. A common-basis code audit did not show lower raw latent MSE; the measured improvement is in decoded MRI structure and image fidelity, not literal proximity to the oracle code. **Do not treat these results as validation of a 3D model or launch the old 96³ configuration expecting this method.**
 
@@ -48,7 +48,7 @@ python experiments/normal_code_rf_2d/train.py \
 
 Use a new directory for a new experiment. To continue an existing run, pass its `--output` and `--resume "$RUN/last.pt"` with a larger `--steps` limit. Checkpoint writes are atomic, and current checkpoints retain Torch RNG states. Use tmux for sustained runs.
 
-To prepare a new plane bank from an independent **training-only** ATLAS3 manifest:
+To prepare a new plane bank from an independent **training-only** primary stroke cohort manifest:
 
 ```bash
 python experiments/normal_code_rf_2d/prepare_planes.py \
@@ -59,7 +59,7 @@ python experiments/normal_code_rf_2d/train.py \
   --validation-pairs "$VALIDATION_CASES" --output "$NEW_RUN" --compile
 ```
 
-The preparation script requires the canonical 1-mm ATLAS3 MNI grid and excludes source lesions plus a three-voxel 3D margin. Keep validation subjects and sites outside the training manifest. Boundary patches are included. The new preparation script uses a more conservative 3D exclusion than the historical slice-bank prototype; it is a portable implementation of the recipe, not a promise of identical training streams or weights. A supplied autoencoder checkpoint needs MONAI `config`, `model`, `mean` and `std` fields; the trainer computes the code basis from training data.
+The preparation script requires the canonical 1-mm primary stroke cohort MNI grid and excludes source lesions plus a three-voxel 3D margin. Keep validation subjects and sites outside the training manifest. Boundary patches are included. The new preparation script uses a more conservative 3D exclusion than the historical slice-bank prototype; it is a portable implementation of the recipe, not a promise of identical training streams or weights. A supplied autoencoder checkpoint needs MONAI `config`, `model`, `mean` and `std` fields; the trainer computes the code basis from training data.
 
 ## Checks
 
