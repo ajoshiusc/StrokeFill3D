@@ -61,6 +61,8 @@ The public checkpoint files download on demand from the configured Hugging Face 
 - The default seed is 909. Use `--seed` to reproduce a different sample.
 - The cascade uses fixed trained schedules: 12 coarse flow steps, 16 stage 2 updates, and 20 stage 3 steps. The fine model reads its clean estimate at step 15, matching the selected checkpoint evaluation.
 - The model requires the canonical MNI152NLin2009aSym 1 mm grid after preprocessing. A geometry check cannot prove registration succeeded; inspect the saved alignment.
+- Components wider than 96 mm receive coarse guidance across their full extent.
+- For extensive one-sided lesions with sufficient visible tissue opposite the mask, inference uses that anatomy to guide the fill. If the generated tissue is consistently darker than the reference, it also applies a bounded intensity correction inside the mask. The output JSON records whether each adjustment was used. Use `--no-contralateral-guidance` when the opposite hemisphere is unsuitable as a reference.
 - A connected mask component with a bounding box larger than the trained 192 mm context is rejected instead of silently resizing it.
 - The output is an estimate of normal-looking anatomy. For real lesions, the hidden healthy image is unknown; this software cannot reconstruct the patient's exact pre-injury folds.
 
