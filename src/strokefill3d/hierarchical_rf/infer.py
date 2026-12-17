@@ -124,13 +124,24 @@ def _make_guide(
     return F.interpolate(pred2, size=(ROI_SIZE,) * 3, mode="trilinear", align_corners=False)[0, 0].cpu().numpy()
 
 
+def _roi_start(lo, hi, size=ROI_SIZE):
+    """Start of the context window centred on the voxel bounds [lo, hi).
+
+    Rounding the centre can leave a component one voxel short of the window
+    when it spans exactly ``size``; shift only that case so it fits.
+    """
+    lo, hi = np.asarray(lo, dtype=int), np.asarray(hi, dtype=int)
+    center = np.rint((lo + hi - 1) / 2.0).astype(int)
+    return np.clip(center - size // 2, hi - size, lo)
+
+
 def _hierarchical_guide_volume(coarse, stage2, normalized, brain, missing, seed):
     """Build a spatial guide for every masked component using its full context."""
     if not missing.any():
         raise ValueError("The effective inpainting mask is empty")
     labels, count = label(missing)
-    guide_volume = np.where(brain, normalized, -1.0).astype(np.float32)
-    full_guide_count = 0
+    # Check every component before any model work, so an oversized one fails fast.
+    components = []
     for component in range(1, count + 1):
         component_mask = labels == component
         points = np.argwhere(component_mask)
@@ -141,8 +152,12 @@ def _hierarchical_guide_volume(coarse, stage2, normalized, brain, missing, seed)
                 "the trained 192 mm context cannot cover it. Split the component only if that "
                 "matches the intended lesion, or use a smaller reviewed mask."
             )
-        center = np.rint((points.min(axis=0) + points.max(axis=0)) / 2.0).astype(int)
-        roi_start = center - ROI_SIZE // 2
+        components.append((component, component_mask, points, lo, hi))
+
+    guide_volume = np.where(brain, normalized, -1.0).astype(np.float32)
+    full_guide_count = 0
+    for component, component_mask, points, lo, hi in components:
+        roi_start = _roi_start(lo, hi)
         image_roi = _extract(normalized, roi_start, ROI_SIZE, -1.0).astype(np.float32)
         brain_roi = _extract(brain, roi_start, ROI_SIZE, False).astype(bool)
         missing_roi = _extract(missing, roi_start, ROI_SIZE, True).astype(bool)
@@ -163,16 +178,10 @@ def _hierarchical_guide_volume(coarse, stage2, normalized, brain, missing, seed)
             seed + component,
             full_guide=full_guide,
         )
-        use = np.argwhere(component_mask)
-        local = use - roi_start
-        inside = np.all((local >= 0) & (local < ROI_SIZE), axis=1)
-        if not inside.all():
-            raise ValueError(
-                f"Connected mask component {component} cannot be placed fully inside "
-                "the trained 192 mm context window."
-            )
-        use, local = use[inside], local[inside]
-        guide_volume[tuple(use.T)] = pred[tuple(local.T)]
+        local = points - roi_start
+        if not np.all((local >= 0) & (local < ROI_SIZE)):
+            raise RuntimeError(f"Context window misplaced for mask component {component}")
+        guide_volume[tuple(points.T)] = pred[tuple(local.T)]
     return guide_volume, count, full_guide_count
 
 
@@ -195,8 +204,11 @@ def inpaint_prepared(
     dilation=2,
     seed=909,
     contralateral_guidance=True,
+    threads=4,
 ):
     """Run the hierarchical model on a completed external preprocessing folder."""
+    if threads < 1:
+        raise ValueError("threads must be positive")
     prepared = Path(prepared_dir)
     output = Path(output)
     prep_json = prepared / "preprocessing.json"
@@ -237,7 +249,7 @@ def inpaint_prepared(
     target_device = torch.device(device)
     if target_device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA was requested but is not available")
-    torch.set_num_threads(4)
+    torch.set_num_threads(int(threads))
     (coarse, stage2, stage3), saved = _load_bundle(model_paths, target_device)
     guide_volume, component_count, full_guide_count = _hierarchical_guide_volume(
         coarse, stage2, normalized, brain, missing, seed

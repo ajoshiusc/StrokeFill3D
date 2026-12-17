@@ -93,7 +93,8 @@ def main():
         help="Disable opposite-side anatomical guidance and intensity matching",
     )
     parser.add_argument("--seed", type=int, default=909)
-    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--threads", type=int, default=4,
+                        help="CPU threads for preprocessing and inference (default: 4)")
     args = parser.parse_args()
     if args.dilation < 0 or args.threads < 1:
         parser.error("--dilation must be nonnegative and --threads positive")
@@ -114,6 +115,7 @@ def main():
         dilation=args.dilation,
         seed=args.seed,
         contralateral_guidance=not args.no_contralateral_guidance,
+        threads=args.threads,
     )
     print(f"Inpainted MNI-space T1: {output}", flush=True)
     print(f"Preparation/QC files: {prepared}", flush=True)
