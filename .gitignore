@@ -4,6 +4,8 @@ __pycache__/
 .env
 *.nii
 *.nii.gz
+*.nii.gz.json
+*.prepared/
 *.npy
 *.pt
 *.pth
