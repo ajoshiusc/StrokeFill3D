@@ -1,51 +1,56 @@
 # StrokeFill3D
 
-StrokeFill3D is research software for estimating missing tissue in 3D T1 brain MRI. Its default method is a **three-scale 3D rectified-flow model**: a 4 mm model proposes broad anatomy, a 2 mm model refines that guide, and a 1 mm model fills the lesion using the guide and surrounding T1 context. The observed image is copied back outside the fill mask.
+StrokeFill3D fills stroke lesions in 3D T1 brain MRI with an estimate of normal-appearing tissue. It uses a three-scale (4 mm → 2 mm → 1 mm) 3D rectified-flow model.
 
-The output is an anatomical estimate. A real stroke hides the healthy tissue needed to know the patient's exact pre-stroke folds, so plausible gyri and sulci are not proof of their original anatomy. This research software is not validated for clinical decisions.
-
-## Model
+> Research software, not validated for clinical use. The filled tissue is a plausible estimate. It cannot recover the patient's actual pre-stroke anatomy.
 
 ![Three-scale hierarchical rectified-flow architecture](docs/images/hierarchical_rf_pipeline.svg)
 
-The coarse and middle stages predict low-resolution structure from visible context and lesion location. The fine stage uses the upsampled guide, the masked T1, coordinates in template space, and a rectified-flow trajectory to generate 1 mm detail. Overlapping 96³ windows cover larger masks; each masked voxel is written once, without averaging predictions across windows.
+## Install
 
-## Quick start
-
-Install the Python package and preprocessing support in the model's environment:
+You need Python 3.10 or newer. A CUDA GPU is recommended.
 
 ```bash
+git clone https://github.com/ajoshiusc/StrokeFill3D.git
+cd StrokeFill3D
+
+python3 -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m pip install --upgrade pip
 python -m pip install -e '.[preprocess]'
 ```
 
-Then supply a 3D T1 NIfTI and an aligned binary or labeled lesion mask:
+On Linux this installs PyTorch 2.6 with CUDA support. If you need a different CUDA build, install it first from the [PyTorch site](https://pytorch.org/get-started/previous-versions/#v260), for example `pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu118`, and then run the last command.
+
+Run `source .venv/bin/activate` in each new terminal before using the commands below.
+
+## Quick start
 
 ```bash
 strokefill-inpaint \
-  --image /path/to/T1.nii.gz \
-  --lesion-mask /path/to/lesion_mask.nii.gz \
+  --image T1.nii.gz \
+  --lesion-mask lesion_mask.nii.gz \
   --labels 1 \
-  --output /path/to/inpainted_MNI_T1.nii.gz
+  --output inpainted_MNI_T1.nii.gz
 ```
 
-The command runs brain extraction, N4 bias correction, affine alignment to the model's MNI template, and inpainting. It keeps the preparation and quality-control files beside the output in `inpainted_MNI_T1.nii.gz.prepared/`. Inspect the prepared T1 and mask before using the fill. The output is in MNI template space. The default expands the mask by two voxels; voxels outside that expanded mask are preserved from the prepared T1.
+The command skull-strips the T1, applies bias correction, aligns it to the MNI template, and fills the lesion. On first use it downloads the model from [Hugging Face](https://huggingface.co/ajoshimlmodels/strokefill3d-hierarchical-rf-v1). The output is in MNI space. Preprocessing files are saved in `inpainted_MNI_T1.nii.gz.prepared/`. Check them before using the result.
 
-The command first checks local checkpoint locations, then downloads the three files from the configured Hugging Face model repository. Use `--model-dir` to point to a local checkpoint directory when working offline. See the [hierarchical inpainting guide](docs/HIERARCHICAL_RF.md) for model setup, offline use, mask requirements, and output files.
+The lesion mask must be aligned with the T1 in physical space, not just the same array size.
 
-## Simulated-lesion examples
+## Example
 
-These are synthetic cortical masks placed on an external validation cohort T1 scan. Because the tissue was intact before masking, the original scan provides a known reference for the simulated region. The figure compares that reference, the masked input, the earlier RF96 checkpoint, the hierarchical model, and an external comparator in three planes. It is a development validation example used during model selection, not an independent final test.
+A synthetic lesion on an intact scan, so the true tissue is known. Columns: reference, masked input, earlier RF96 model, this model, and an external comparator.
 
-![Simulated cortical lesion: reference, masked input, RF96 baseline, hierarchical RF, and external comparator](docs/images/hierarchical_simulated_example.png)
+![Simulated cortical lesion example](docs/images/hierarchical_simulated_example.png)
 
-No subject identifier or raw NIfTI is included in this repository. See [validation example notes](docs/HIERARCHICAL_RF.md#example-and-validation-notes).
+## Documentation
 
-## Training and previous methods
+- [User guide](docs/HIERARCHICAL_RF.md): options, outputs, offline use, limitations
+- [Training](experiments/hierarchical_rf_v1/README.md): training the hierarchical model
+- [Data handling](docs/DATA.md)
+- [Archived notes](docs/archive/README.md): earlier models and experiments
 
-The hierarchical training pipeline and its checkpoints are documented in [experiments/hierarchical_rf_v1](experiments/hierarchical_rf_v1/README.md). The earlier mixed-data RF96 and latent-prior workflows remain available for comparison; they are no longer the default `strokefill-inpaint` method. See the [mixed RF guide](docs/MIXED_RF_4090.md) and [normal-prior training guide](docs/NORMAL_PRIOR_4090.md).
+## License
 
-## Data and model availability
-
-MRI, masks, manifests, and checkpoints are not stored in Git. The [public model bundle](https://huggingface.co/ajoshimlmodels/strokefill3d-hierarchical-rf-v1) is downloaded from Hugging Face on first use; use `--model-dir` for a local copy when working offline.
-
-Licensed under Apache-2.0. See [data handling notes](docs/DATA.md) and [hierarchical inference guide](docs/HIERARCHICAL_RF.md).
+Apache-2.0. MRI data and checkpoints are not stored in this repository. See [NOTICE](NOTICE) for third-party components.

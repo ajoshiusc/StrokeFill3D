@@ -4,7 +4,7 @@
 
 ## Correctness improvements
 
-External scans now have a documented skull-stripping, lesion-excluded N4, rigid/affine alignment and mask-safe intensity normalization workflow. The inverse intensity transform is linear; the earlier clipped histogram inverse exaggerated bright intensities. These changes address preprocessing errors but do not fix the generator's missing cortical detail. See [external-data inference](EXTERNAL_DATA.md).
+External scans now have a documented skull-stripping, lesion-excluded N4, rigid/affine alignment and mask-safe intensity normalization workflow. The inverse intensity transform is linear; the earlier clipped histogram inverse exaggerated bright intensities. These changes address preprocessing errors but do not fix the generator's missing cortical detail. See [external-data inference](../HIERARCHICAL_RF.md).
 
 Validation measures the generated interior separately from the copied observations. Interior SSIM uses a three-voxel erosion so its comparison windows stay within the hole. Gradient direction and amplitude help distinguish plausible structure from blur or excess texture. Undefined interior scores are reported explicitly. Checkpoint metadata identifies the exact loaded weights, and tile caches are invalidated after relevant code changes.
 

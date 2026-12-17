@@ -1,79 +1,91 @@
-# Run hierarchical StrokeFill3D
+# User guide
 
-The default `strokefill-inpaint` command runs the latest hierarchical 3D rectified-flow model. Its cascade uses 4 mm context, a 2 mm refinement guide, and a 1 mm fill model. The guide supplies coarse anatomy to the fine model so its 96³ windows use information beyond the local lesion edge.
+`strokefill-inpaint` fills a lesion in a 3D T1 MRI with an estimate of normal-appearing tissue. It handles preprocessing itself, so ANTs, FSL, FreeSurfer, and Docker are not needed.
 
-## Installation
+## Install
 
-Use the project's Python environment with CUDA-enabled PyTorch installed, then install StrokeFill3D and its preprocessing dependency:
+See [Install](../README.md#install) in the README to create a virtual environment and install the package.
 
-```bash
-python -m pip install -e '.[preprocess]'
-```
-
-On first use, preprocessing downloads and checksum-verifies the MNI template, brain mask, and SynthStrip weights. These assets are cached separately from the inpainting model.
-
-## Run from a T1 and mask
+## Run
 
 ```bash
 strokefill-inpaint \
-  --image /path/to/T1.nii.gz \
-  --lesion-mask /path/to/lesion_mask.nii.gz \
+  --image T1.nii.gz \
+  --lesion-mask lesion_mask.nii.gz \
   --labels 1 \
-  --output /path/to/inpainted_MNI_T1.nii.gz
+  --output inpainted_MNI_T1.nii.gz
 ```
 
-For a binary mask, positive voxels are selected by `--labels 1`. For a labeled mask, list every lesion label to fill, such as `--labels 1 2`. A reviewed brain mask can be supplied with `--brain-mask /path/to/brain_mask.nii.gz`; it must be on the original T1 grid.
+**The mask must be aligned with the T1 in physical space.** Matching array shapes is not enough. If the mask was drawn on FLAIR or another sequence, register it to the T1 and resample it with nearest-neighbor interpolation first. Copying a header does not align a mask.
 
-The T1 and lesion mask must align in physical space, not just have the same array shape. If the mask comes from another sequence, register it to the T1 and resample it with nearest-neighbor interpolation first. The preparation step skull-strips, performs lesion-excluded N4 bias correction, and affinely registers the scan to MNI152NLin2009aSym 1 mm. Review the prepared T1, lesion mask, brain mask, and `preprocessing.json` before interpreting the result.
+The command:
 
-The command writes:
+1. skull-strips the T1 with SynthStrip,
+2. applies N4 bias correction, excluding the lesion,
+3. aligns the T1 affinely to the MNI152NLin2009aSym 1 mm template,
+4. fills the dilated lesion with the three-stage model.
 
-- `inpainted_MNI_T1.nii.gz`: filled scan in MNI template space and prepared intensity units.
-- `inpainted_MNI_T1.nii.gz.mask.nii.gz`: effective mask after the default two-voxel dilation and brain-mask restriction.
-- `inpainted_MNI_T1.nii.gz.json`: model steps, checkpoint hashes, normalization, and inference settings.
-- `inpainted_MNI_T1.nii.gz.prepared/`: skull-stripping, affine-registration, and quality-control files.
+## Outputs
 
-The original native-space inputs are preserved. The generated NIfTI is in MNI space; this command does not export a native-space result. Outside the effective mask, output voxels equal the prepared input exactly.
+| File | Contents |
+|---|---|
+| `inpainted_MNI_T1.nii.gz` | Filled T1 in MNI template space |
+| `….mask.nii.gz` | Region that was actually filled (dilated mask restricted to the brain) |
+| `….json` | Settings, checkpoint hashes, and which adjustments were applied |
+| `….prepared/` | Preprocessed T1, mask, brain mask, and `preprocessing.json` |
 
-## Checkpoints
+**Check the files in `.prepared/` before using the result**, especially the registration. Automatic checks cannot confirm that registration succeeded, particularly around damaged cortex or a craniectomy.
 
-The model bundle has three required files:
+The output stays in MNI space. The command does not export a native-space result. Outside the filled region, voxels equal the prepared T1 exactly.
 
-```text
-coarse/best.pt
-stage2/best.pt
-stage3/best.pt
+## Common options
+
+| Option | Purpose |
+|---|---|
+| `--labels 1 2` | Fill several labels from a multilabel mask |
+| `--brain-mask FILE` | Use a reviewed brain mask on the T1 grid instead of SynthStrip |
+| `--dilation N` | Dilate the mask by N voxels (default 2; `0` disables dilation) |
+| `--seed N` | Draw a different sample (default 909) |
+| `--prepared-dir DIR` | Choose where preprocessing is saved; a matching completed preparation is reused |
+| `--no-contralateral-guidance` | Don't use the opposite hemisphere as a guide (see below) |
+| `--device cpu` | Run without a GPU (slow) |
+
+Run `strokefill-inpaint --help` for the full list.
+
+## Model files and offline use
+
+The model has three checkpoints (`coarse/best.pt`, `stage2/best.pt`, `stage3/best.pt`). The command looks for them in this order:
+
+1. `--model-dir DIR`
+2. the `STROKEFILL3D_MODEL_DIR` environment variable
+3. the Hugging Face repository [`ajoshimlmodels/strokefill3d-hierarchical-rf-v1`](https://huggingface.co/ajoshimlmodels/strokefill3d-hierarchical-rf-v1), downloaded on first use (override with `--model-repo` or `STROKEFILL3D_MODEL_REPO`)
+
+Preprocessing assets (MNI template, template brain mask, SynthStrip weights) are downloaded and checksum-verified separately. To fetch them in advance:
+
+```bash
+strokefill-download-assets --cache-dir /path/to/asset_cache
 ```
 
-The command looks in this order:
+## How it works and its limits
 
-1. `--model-dir` if supplied;
-2. `STROKEFILL3D_MODEL_DIR` if set;
-3. the Hugging Face model repository, cached under the user's Hugging Face cache.
+A 4 mm model predicts broad anatomy, a 2 mm model refines it, and a 1 mm rectified-flow model generates the final detail in overlapping 96³ windows.
 
-The default Hub ID is [`ajoshimlmodels/strokefill3d-hierarchical-rf-v1`](https://huggingface.co/ajoshimlmodels/strokefill3d-hierarchical-rf-v1). Override it with `STROKEFILL3D_MODEL_REPO=owner/repository` or `--model-repo owner/repository`. Hub access uses the user's normal Hugging Face login when authentication is required. A complete local bundle works offline with `--model-dir`. The trained checkpoints are separate from Git and are not included in the Python package.
+- **The result is an estimate, not a recovery.** The tissue hidden by a real lesion is unknown, so plausible gyri and sulci do not show the patient's original anatomy. This is research software and has not been validated for clinical use.
+- For large one-sided lesions, the opposite hemisphere guides the fill, and the intensity of the filled region may be corrected toward it. The output JSON records whether this was used. Pass `--no-contralateral-guidance` if the opposite side is abnormal.
+- A single connected lesion component larger than 192 mm across is rejected rather than resized.
 
-The public checkpoint files download on demand from the configured Hugging Face repository. Provide the local three-stage bundle with `--model-dir` to work offline.
+## Example
 
-## Inference settings and limits
+A synthetic cortical lesion was placed on an intact scan from an external validation cohort, so the true tissue is known. Columns: intact reference, masked input, earlier RF96 model, this model, and an external comparator. Cyan outlines the fill mask. Orange marks a pre-existing injury that was excluded from the comparison.
 
-- Default mask dilation is two voxels. The dilated mask is the generated region; set `--dilation 0` to disable it.
-- The default seed is 909. Use `--seed` to reproduce a different sample.
-- The cascade uses fixed trained schedules: 12 coarse flow steps, 16 stage 2 updates, and 20 stage 3 steps. The fine model reads its clean estimate at step 15, matching the selected checkpoint evaluation.
-- The model requires the canonical MNI152NLin2009aSym 1 mm grid after preprocessing. A geometry check cannot prove registration succeeded; inspect the saved alignment.
-- Components wider than 96 mm receive coarse guidance across their full extent.
-- For extensive one-sided lesions with sufficient visible tissue opposite the mask, inference uses that anatomy to guide the fill. If the generated tissue is consistently darker than the reference, it also applies a bounded intensity correction inside the mask. The output JSON records whether each adjustment was used. Use `--no-contralateral-guidance` when the opposite hemisphere is unsuitable as a reference.
-- A connected mask component with a bounding box larger than the trained 192 mm context is rejected instead of silently resizing it.
-- The output is an estimate of normal-looking anatomy. For real lesions, the hidden healthy image is unknown; this software cannot reconstruct the patient's exact pre-injury folds.
+![Simulated cortical lesion example](images/hierarchical_simulated_example.png)
 
-## Example and validation notes
+This case was also inspected during model selection, so it is not an independent test.
 
-![Simulated cortical lesion on an external validation cohort scan: intact reference, masked input, RF96 baseline, hierarchical RF, and external comparator](images/hierarchical_simulated_example.png)
+## Older models
 
-The lesion is simulated on an intact validation scan. Rows show axial, coronal, and sagittal views. The columns show the known target, masked input, the 120k-step RF96 baseline, the best hierarchical stage 3 checkpoint (step 17k), and an external comparator. Cyan outlines the synthetic fill mask; orange marks a separate pre-existing injury region excluded from the simulated-mask comparison. This example was inspected during model development and checkpoint selection, so it is not an independent final evaluation. The simulation demonstrates the comparison setup; it does not establish clinical or patient-specific recovery accuracy.
+Earlier models remain available for comparison: `strokefill-inpaint-normal-prior` (latent normal prior) and `python -m strokefill3d.mixed_rf.infer` (RF96). See [archived notes](archive/README.md). Training of the current model is described in [experiments/hierarchical_rf_v1](../experiments/hierarchical_rf_v1/README.md).
 
-The repository figure omits subject identifiers and does not include the source NIfTI or lesion files.
+## References
 
-## Previous inference commands
-
-`strokefill-inpaint` now selects the hierarchical model. The earlier latent normal-prior interface remains available as `strokefill-inpaint-normal-prior`; the mixed RF96 model remains available through `python -m strokefill3d.mixed_rf.infer`. Neither command loads the hierarchical checkpoints.
+- [SynthStrip](https://surfer.nmr.mgh.harvard.edu/docs/synthstrip/) · [SimpleITK](https://simpleitk.org/) · [TemplateFlow MNI152NLin2009aSym](https://github.com/templateflow/tpl-MNI152NLin2009aSym) · [Third-party notices](../NOTICE)
