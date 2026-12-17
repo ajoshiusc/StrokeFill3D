@@ -8,7 +8,7 @@ StrokeFill3D fills stroke lesions in 3D T1 brain MRI with an estimate of normal-
 
 ## Install
 
-You need Python 3.10 or newer. A CUDA GPU is recommended.
+You need Python 3.10 or newer (tested with 3.14) and PyTorch 2.6 or newer (tested with 2.14). A CUDA GPU is recommended.
 
 ```bash
 git clone https://github.com/ajoshiusc/StrokeFill3D.git
@@ -20,7 +20,13 @@ python -m pip install --upgrade pip
 python -m pip install -e '.[preprocess]'
 ```
 
-On Linux this installs PyTorch 2.6 with CUDA support. If you need a different CUDA build, install it first from the [PyTorch site](https://pytorch.org/get-started/previous-versions/#v260), for example `pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu118`, and then run the last command.
+**Older NVIDIA drivers:** the default PyTorch from pip needs CUDA 13, which requires driver 580 or newer. Run `nvidia-smi`. If the reported CUDA version is below 13, install a CUDA 12 build of PyTorch **before** the last command:
+
+```bash
+python -m pip install torch --index-url https://download.pytorch.org/whl/cu126
+```
+
+To confirm the GPU is detected, `python -c "import torch; print(torch.cuda.is_available())"` should print `True`.
 
 Run `source .venv/bin/activate` in each new terminal before using the commands below.
 
