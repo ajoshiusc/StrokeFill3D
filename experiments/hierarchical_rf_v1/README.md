@@ -1,90 +1,62 @@
-# Hierarchical 3D rectified-flow run
+# Hierarchical 3D rectified-flow training
 
-This run trains a 4 mm anatomy prior, a 2 mm RF refinement model, and a 1 mm RF refiner conditioned on generated 2 mm guides. The 1 mm stage starts from the existing 120k mixed-data checkpoint. All stages use the same four-domain training bank and apply the same mild bias-field and monotonic intensity augmentation before generating cascade guides.
+This directory supports the default three-stage 4 mm → 2 mm → 1 mm run and direct fine-tuning of the 1 mm stage. MRI, masks, manifests, and checkpoints remain outside Git.
 
-## Data and split policy
+## Training data and masks
 
-The source CSVs contain 1,501 training subjects (1,157 primary stroke cohort, 159 external validation cohort, 78 external clinical cohort, and 107 external surgical cohort), 126 validation subjects, and 236 test subjects. Their subject IDs are disjoint. The earlier 56-subject bank was only for the pilot.
+The bank builder reads `train.csv`, `val.csv`, and `test.csv` from a source directory. Each row identifies a subject, a domain label, a T1 target, a brain mask, and an exclusion mask. T1 images and masks must use the model's 1 mm MNI grid. Known lesion voxels and a surrounding margin are excluded from normal-tissue targets. The bank builder creates irregular synthetic masks only in eligible brain tissue and stores a separate subject-disjoint final holdout.
 
-`prepare_bank.py` writes a separate bank under `$STROKEFILL_HIER_BANK`.
+`prepare_bank.py` uses the configured domains from the source CSVs. For direct stage3 fine-tuning, the sampler balances across the configured domain values. The default set is used when `STROKEFILL_DOMAINS` is unset. To select a subset for stage3 fine-tuning, set `STROKEFILL_DOMAINS` to a comma-separated list of values that exactly match the CSV. Review source splits, bank manifests, and any preparation failures before training.
 
-- Every subject in the training CSV is attempted; unusable subjects are recorded in `train/failures.json`.
-- All validation subjects are prepared separately.
-- Three fresh test subjects per domain are reserved under `final_holdout/`. Previously inspected synthetic test subjects are excluded. Training and validation scripts never read this directory.
-- Training subjects can have two or three viable mask shapes; samplers draw only from each subject's available masks. Validation and final-holdout subjects require all three.
+## Prepare a bank
 
-Expected storage is roughly 30 GB. The builder refuses to overwrite a nonempty bank unless `--overwrite` is supplied.
-
-## Prepare the bank
-
-On the training computer, set the data, run, and base-checkpoint locations for that machine. The run uses the same environment variables on any host:
+Set the paths for the training computer. The source directory contains the three split CSV files.
 
 ```bash
 cd /path/to/StrokeFill3D
 source .venv/bin/activate
 export STROKEFILL_DATA_ROOT=/path/to/private_data
-export STROKEFILL_MIXED_DATA="$STROKEFILL_DATA_ROOT/mixed_rf_v2"
-export STROKEFILL_HIER_BANK="$STROKEFILL_DATA_ROOT/hierarchical_rf_v1_bank"
-export STROKEFILL_HIER_RUN=/path/to/training_runs/hierarchical_rf_v1
+export STROKEFILL_MIXED_DATA=/path/to/source_csv_directory
+export STROKEFILL_HIER_BANK="$STROKEFILL_DATA_ROOT/hierarchical_rf_bank"
+export STROKEFILL_HIER_RUN=/path/to/training_runs/hierarchical_rf
 export STROKEFILL_BASE_CHECKPOINT=/path/to/checkpoints/rf96_base.pt
-if [ ! -f "$STROKEFILL_HIER_BANK/bank.json" ]; then
-  python experiments/hierarchical_rf_v1/prepare_bank.py --workers 8
-else
-  echo "Hierarchical training bank is already prepared."
-fi
+python experiments/hierarchical_rf_v1/prepare_bank.py \
+  --data "$STROKEFILL_MIXED_DATA" --output "$STROKEFILL_HIER_BANK" --workers 8
+python experiments/hierarchical_rf_v1/verify_bank.py --bank-root "$STROKEFILL_HIER_BANK"
 ```
 
-The bank build can be interrupted and restarted with `--overwrite`; successful `.npy` files are deterministic by subject path and can be regenerated. Check the accepted subject counts in `bank.json` and each split's `manifest.json` before training. For a fresh final holdout, an optional private newline-delimited exclusion file can be supplied with `STROKEFILL_PREVIOUS_TEST_SUBJECTS_FILE`; keep that file outside Git.
+The default full run requires a compatible base checkpoint for its final stage. The bank builder refuses to overwrite a nonempty output directory unless `--overwrite` is supplied. Keep source files, manifests, checkpoints, and exclusion lists outside Git.
 
-Before any GPU updates, `run_longrun.sh` runs `verify_bank.py`. It checks all manifests, file shapes, actual mask-slot labels, subject disjointness, the fresh holdout membership, and the source row counts. It stops before training if the bank is incomplete or malformed.
+## Train all three stages
 
-## Train
-
-The run directory is isolated at `$STROKEFILL_HIER_RUN`. The script trains all three stages in order and resumes each from its latest checkpoint if restarted:
+The default full run trains each stage in sequence, resumes from `latest.pt`, and selects `best.pt` using validation metrics:
 
 ```bash
 cd /path/to/StrokeFill3D
 source .venv/bin/activate
-nvidia-smi
 bash experiments/hierarchical_rf_v1/run_longrun.sh
 ```
 
-The default targets are 12,000 updates at 4 mm, 12,000 at 2 mm, and 20,000 at 1 mm. Validation runs every 300 or 500 updates, balanced across the four domains. Each stage writes `latest.pt` for exact resume and `best.pt` selected by its validation metric. Logs and `validation.json` stay with each stage.
+The default targets are 12,000 updates at 4 mm, 12,000 at 2 mm, and 20,000 at 1 mm. Training and validation use the corresponding split directories; the final holdout remains unused until the run is selected.
 
-The run is foregrounded so its output is visible. To keep it alive after disconnecting from SSH:
+## Fine-tune the 1 mm stage
 
-```bash
-nohup bash experiments/hierarchical_rf_v1/run_longrun.sh > "$STROKEFILL_HIER_RUN/train.log" 2>&1 &
-```
-
-Restart the same command after interruption; it resumes from the latest checkpoint for the current stage. Do not change the bank, checkpoint, or run directory mid-run.
-
-## Checkpoints and final holdout
-
-The stage dependencies are:
-
-```text
-coarse/best.pt → stage2/best.pt → stage3/best.pt
-```
-
-Only `train/` and `val/` are used during fitting and checkpoint selection. `final_holdout/` is reserved for one final comparison after selecting the model. The current pilot panel has already been used repeatedly during development, so it should not be treated as a fresh final test.
-
-## Environment
-
-The scripts use the installed project environment: PyTorch, MONAI, NumPy, SciPy, and NiBabel. They do not require ANTs or another external registration program; data are already on the 1 mm MNI grid.
-
-## Run a trained model on a T1 and mask
-
-The project-level command loads these three best checkpoints as a single
-hierarchical model. See the [user guide](../../docs/HIERARCHICAL_RF.md) for
-installation, preprocessing, Hub downloads, QC, output space, and limits.
+When a compatible hierarchical 1 mm checkpoint already exists, initialize directly from it with `--init-checkpoint`. The checkpoint must have the matching seven-channel hierarchical stage3 architecture. Coarse and stage2 checkpoints are supplied as frozen guides; this command updates stage3 only.
 
 ```bash
-strokefill-inpaint --image /path/to/T1.nii.gz \
-  --lesion-mask /path/to/lesion_mask.nii.gz --labels 1 \
-  --model-dir "$STROKEFILL_HIER_RUN" \
-  --output /path/to/inpainted_MNI_T1.nii.gz
+cd /path/to/StrokeFill3D
+source .venv/bin/activate
+export STROKEFILL_DOMAINS=domain_a
+python experiments/hierarchical_rf_v1/train_stage3.py \
+  --steps 20000 --bank-root /path/to/hierarchical_rf_bank \
+  --run-dir /path/to/a_new_stage3_run \
+  --coarse-checkpoint /path/to/coarse/best.pt \
+  --stage2-checkpoint /path/to/stage2/best.pt \
+  --init-checkpoint /path/to/stage3/best.pt
 ```
 
-The public bundle is downloaded automatically when available. Pass `--model-dir`
-with the local three-stage checkpoint directory to work offline.
+Use a new run directory for a new data bank or initialization checkpoint. `latest.pt` contains optimizer and random-state data for exact resume; `best.pt` is selected by validation masked MAE. Validation and final holdout must remain subject-disjoint from training.
+
+## Environment and inference
+
+The project environment supplies PyTorch, MONAI, NumPy, SciPy, NiBabel, and SimpleITK for preprocessing. ANTs and other external registration programs are not required. For inference options, preprocessing checks, output space, and limits, see the [user guide](../../docs/HIERARCHICAL_RF.md).

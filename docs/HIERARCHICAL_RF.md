@@ -4,7 +4,7 @@
 
 ## Install
 
-See [Install](../README.md#install) in the README to create a virtual environment and install the package.
+See [Install](../README.md#install) in the README to create a virtual environment and install the package. After pulling source updates, rerun `python -m pip install -e '[preprocess]'` inside the active environment to refresh the command-line entry points.
 
 ## Run
 
@@ -12,7 +12,6 @@ See [Install](../README.md#install) in the README to create a virtual environmen
 strokefill-inpaint \
   --image T1.nii.gz \
   --lesion-mask lesion_mask.nii.gz \
-  --labels 1 \
   --output inpainted_MNI_T1.nii.gz
 ```
 
@@ -49,6 +48,8 @@ The output stays in MNI space. The command does not export a native-space result
 | `--prepared-dir DIR` | Choose where preprocessing is saved; a matching completed preparation is reused |
 | `--no-contralateral-guidance` | Don't use the opposite hemisphere as a guide (see below) |
 | `--device cpu` | Run without a GPU (slow) |
+| `--threads N` | Set CPU threads for preprocessing and inference (default 4) |
+| `--threads N` | Set CPU threads for preprocessing and inference (default 4) |
 
 Run `strokefill-inpaint --help` for the full list.
 
