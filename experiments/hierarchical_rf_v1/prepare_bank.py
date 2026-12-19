@@ -18,7 +18,7 @@ DATA_ROOT = Path(os.environ.get("STROKEFILL_DATA_ROOT", "data"))
 DATA = Path(os.environ.get("STROKEFILL_MIXED_DATA", DATA_ROOT / "mixed_rf_v2"))
 DEFAULT_OUT = Path(os.environ.get("STROKEFILL_HIER_BANK", DATA_ROOT / "hierarchical_rf_v1_bank"))
 CASE_ROOT = Path(__file__).resolve().parents[1] / "large_cortical_rf" / "cases"
-DOMAINS = ("atlas", "arc", "epibios", "episurg")
+DOMAINS = tuple(x for x in os.environ.get("STROKEFILL_DOMAINS", "atlas,arc,epibios,episurg").split(",") if x)
 SHAPE = (197, 233, 189)
 ORIGIN = (-98, -134, -72)
 

@@ -32,7 +32,7 @@ DEFAULT_RUN = RUN_ROOT / "stage3"
 DEFAULT_COARSE = RUN_ROOT / "coarse" / "best.pt"
 DEFAULT_STAGE2 = RUN_ROOT / "stage2" / "best.pt"
 BASE_CKPT = Path(os.environ.get("STROKEFILL_BASE_CHECKPOINT", DATA_ROOT / "checkpoints" / "rf96_base.pt"))
-DOMAINS = ("atlas", "arc", "epibios", "episurg")
+DOMAINS = tuple(x for x in os.environ.get("STROKEFILL_DOMAINS", "atlas,arc,epibios,episurg").split(",") if x)
 
 
 def crop(array, center, fill):
@@ -172,7 +172,7 @@ def atomic_checkpoint(path, payload):
 
 
 def train(steps, seed, run_dir, bank_root, coarse_ckpt, stage2_ckpt, base_ckpt,
-          resume, validate_every, val_examples):
+          resume, validate_every, val_examples, init_ckpt=None):
     torch.set_num_threads(4)
     device = torch.device("cuda")
     torch.manual_seed(seed)
@@ -185,13 +185,21 @@ def train(steps, seed, run_dir, bank_root, coarse_ckpt, stage2_ckpt, base_ckpt,
     stage_saved = torch.load(stage2_ckpt, map_location="cpu", weights_only=True)
     stage2 = make_prior(stage_saved["model_config"]).to(device).eval().requires_grad_(False)
     stage2.load_state_dict(stage_saved["model"])
-    base_saved = torch.load(base_ckpt, map_location="cpu", weights_only=True)
-    model_config = dict(base_saved["model_config"], in_channels=7)
-    model = make_prior(model_config).to(device).train()
-    old = dict(base_saved["model"])
-    key = "conv_in.conv.weight"
-    old[key] = torch.cat([old[key], torch.zeros_like(old[key][:, :1])], dim=1)
-    model.load_state_dict(old)
+    if init_ckpt is not None:
+        initial_saved = torch.load(init_ckpt, map_location="cpu", weights_only=True)
+        model_config = dict(initial_saved["model_config"])
+        if model_config.get("in_channels") != 7:
+            raise ValueError("--init-checkpoint must be a hierarchical 7-channel stage3 checkpoint")
+        model = make_prior(model_config).to(device).train()
+        model.load_state_dict(initial_saved["model"])
+    else:
+        base_saved = torch.load(base_ckpt, map_location="cpu", weights_only=True)
+        model_config = dict(base_saved["model_config"], in_channels=7)
+        model = make_prior(model_config).to(device).train()
+        old = dict(base_saved["model"])
+        key = "conv_in.conv.weight"
+        old[key] = torch.cat([old[key], torch.zeros_like(old[key][:, :1])], dim=1)
+        model.load_state_dict(old)
     ema = make_prior(model_config).to(device).eval().requires_grad_(False)
     ema.load_state_dict(model.state_dict())
     optimizer = torch.optim.AdamW(model.parameters(), lr=3e-5, weight_decay=1e-4)
@@ -260,7 +268,7 @@ def train(steps, seed, run_dir, bank_root, coarse_ckpt, stage2_ckpt, base_ckpt,
                 best = metrics["mask_mae"]
                 atomic_checkpoint(run_dir / "best.pt", {
                     "step": step, "model": ema.state_dict(), "model_config": model_config,
-                    "base_checkpoint": str(base_ckpt), "coarse_checkpoint": str(coarse_ckpt),
+                    "base_checkpoint": str(init_ckpt or base_ckpt), "coarse_checkpoint": str(coarse_ckpt),
                     "stage2_checkpoint": str(stage2_ckpt), "validation": metrics,
                     "rf": "3d_hierarchical_guided_1mm_v1"})
             payload = {"step": step, "model": model.state_dict(), "ema": ema.state_dict(),
@@ -268,7 +276,7 @@ def train(steps, seed, run_dir, bank_root, coarse_ckpt, stage2_ckpt, base_ckpt,
                        "scheduler": scheduler.state_dict(), "numpy_rng": rng.bit_generator.state,
                        "torch_rng": torch.get_rng_state(), "cuda_rng": torch.cuda.get_rng_state_all(),
                        "best": best, "history": history, "model_config": model_config,
-                       "base_checkpoint": str(base_ckpt), "coarse_checkpoint": str(coarse_ckpt),
+                       "base_checkpoint": str(init_ckpt or base_ckpt), "coarse_checkpoint": str(coarse_ckpt),
                        "stage2_checkpoint": str(stage2_ckpt), "validation": metrics,
                        "rf": "3d_hierarchical_guided_1mm_v1"}
             atomic_checkpoint(run_dir / "latest.pt", payload)
@@ -286,10 +294,12 @@ if __name__ == "__main__":
     parser.add_argument("--coarse-checkpoint", type=Path, default=DEFAULT_COARSE)
     parser.add_argument("--stage2-checkpoint", type=Path, default=DEFAULT_STAGE2)
     parser.add_argument("--base-checkpoint", type=Path, default=BASE_CKPT)
+    parser.add_argument("--init-checkpoint", type=Path,
+                        help="Initialize directly from an existing 7-channel hierarchical stage3 checkpoint")
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--validate-every", type=int, default=500)
     parser.add_argument("--val-examples", type=int, default=16)
     args = parser.parse_args()
     train(args.steps, args.seed, args.run_dir, args.bank_root, args.coarse_checkpoint,
           args.stage2_checkpoint, args.base_checkpoint, args.resume,
-          args.validate_every, args.val_examples)
+          args.validate_every, args.val_examples, args.init_checkpoint)
