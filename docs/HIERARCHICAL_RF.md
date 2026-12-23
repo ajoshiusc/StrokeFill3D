@@ -60,9 +60,9 @@ The model has three checkpoints (`coarse/best.pt`, `stage2/best.pt`, `stage3/bes
 
 1. `--model-dir DIR`
 2. the `STROKEFILL3D_MODEL_DIR` environment variable
-3. the Hugging Face repository [`ajoshimlmodels/strokefill3d-hierarchical-rf-v1`](https://huggingface.co/ajoshimlmodels/strokefill3d-hierarchical-rf-v1), downloaded on first use (override with `--model-repo` or `STROKEFILL3D_MODEL_REPO`)
+3. the Hugging Face repository [`ajoshimlmodels/strokefill3d-hierarchical-rf-v1`](https://huggingface.co/ajoshimlmodels/strokefill3d-hierarchical-rf-v1), with weights cached locally (override with `--model-repo` or `STROKEFILL3D_MODEL_REPO`)
 
-The repository's `main` revision contains the latest published bundle. It is downloaded automatically on first use when no complete local model is found.
+By default, the command checks the repository's `main` branch for the latest published bundle whenever it can reach Hugging Face. It uses one revision for all three checkpoints and reuses files already in the Hugging Face cache. Use `--revision COMMIT_OR_TAG` to pin a release. For an offline run, point `--model-dir` at a complete local bundle.
 
 Preprocessing assets (MNI template, template brain mask, SynthStrip weights) are downloaded and checksum-verified separately. To fetch them in advance:
 

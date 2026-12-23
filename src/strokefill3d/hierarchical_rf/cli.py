@@ -83,7 +83,7 @@ def main():
     parser.add_argument("--cache-dir", help="Cache location for preprocessing and model files")
     parser.add_argument("--model-dir", help="Local model bundle containing coarse/, stage2/ and stage3/")
     parser.add_argument("--model-repo", help="Hugging Face model repo (default can be set with STROKEFILL3D_MODEL_REPO)")
-    parser.add_argument("--revision", default="main", help="Hugging Face model revision")
+    parser.add_argument("--revision", default="main", help="Hugging Face branch, tag, or commit (default: main, the latest published weights)")
     parser.add_argument("--device", default="cuda", help="Inference device, for example cuda or cpu")
     parser.add_argument("--brain-device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--dilation", type=int, default=2,
