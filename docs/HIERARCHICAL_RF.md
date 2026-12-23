@@ -24,6 +24,8 @@ The command:
 3. aligns the T1 affinely to the MNI152NLin2009aSym 1 mm template,
 4. fills the dilated lesion with the three-stage model.
 
+The current fine-stage checkpoint was selected at update 19,000 of a 20,000-update training run. That run used 4,080 training scans from 10 cohorts. Its held-out validation set had 40 scans. The coarse and middle checkpoints remain the established earlier stages.
+
 ## Outputs
 
 | File | Contents |
@@ -49,7 +51,6 @@ The output stays in MNI space. The command does not export a native-space result
 | `--no-contralateral-guidance` | Don't use the opposite hemisphere as a guide (see below) |
 | `--device cpu` | Run without a GPU (slow) |
 | `--threads N` | Set CPU threads for preprocessing and inference (default 4) |
-| `--threads N` | Set CPU threads for preprocessing and inference (default 4) |
 
 Run `strokefill-inpaint --help` for the full list.
 
@@ -60,6 +61,8 @@ The model has three checkpoints (`coarse/best.pt`, `stage2/best.pt`, `stage3/bes
 1. `--model-dir DIR`
 2. the `STROKEFILL3D_MODEL_DIR` environment variable
 3. the Hugging Face repository [`ajoshimlmodels/strokefill3d-hierarchical-rf-v1`](https://huggingface.co/ajoshimlmodels/strokefill3d-hierarchical-rf-v1), downloaded on first use (override with `--model-repo` or `STROKEFILL3D_MODEL_REPO`)
+
+The repository's `main` revision contains the latest published bundle. It is downloaded automatically on first use when no complete local model is found.
 
 Preprocessing assets (MNI template, template brain mask, SynthStrip weights) are downloaded and checksum-verified separately. To fetch them in advance:
 

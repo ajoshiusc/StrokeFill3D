@@ -34,13 +34,6 @@ After pulling updates to an existing checkout, refresh the editable install so i
 
 ```bash
 source .venv/bin/activate
-python -m pip install --no-deps -e .
-```
-
-After pulling updates to an existing checkout, refresh the editable install so its command-line tools match the source:
-
-```bash
-source .venv/bin/activate
 python -m pip install -e '[preprocess]'
 ```
 
@@ -56,6 +49,12 @@ strokefill-inpaint \
 The command skull-strips the T1, applies bias correction, aligns it to the MNI template, and fills the lesion. On first use it downloads the model from [Hugging Face](https://huggingface.co/ajoshimlmodels/strokefill3d-hierarchical-rf-v1). The output is in MNI space. Preprocessing files are saved in `inpainted_MNI_T1.nii.gz.prepared/`. Check them before using the result.
 
 The lesion mask must be aligned with the T1 in physical space, not just the same array size.
+
+## Model weights
+
+The Hugging Face repository above supplies the three checkpoints automatically when a complete local bundle is not available. The current bundle uses the established coarse and middle stages and a newer 1 mm fine stage. That fine stage was selected at update 19,000 of a 20,000-update run using 4,080 training scans from 10 cohorts. The repository stores inference weights only; training state and subject-level files are not included.
+
+To use another model repository, pass `--model-repo REPOSITORY_ID` or set `STROKEFILL3D_MODEL_REPO`. To use an offline copy, pass `--model-dir DIR` with `coarse/best.pt`, `stage2/best.pt`, and `stage3/best.pt`.
 
 ## Example
 
