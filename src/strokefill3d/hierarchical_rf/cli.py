@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from strokefill3d.normal_prior.assets import sha256
+from strokefill3d.normal_prior.assets import ASSETS, sha256
 from strokefill3d.normal_prior.medical import sitk_module
 from strokefill3d.normal_prior.preprocess import prepare
 
@@ -24,9 +24,24 @@ def _matches_prepared(args, prepared):
                 str(Path(args.lesion_mask).resolve()): sha256(args.lesion_mask)}
     if args.brain_mask:
         expected[str(Path(args.brain_mask).resolve())] = sha256(args.brain_mask)
+    if args.template:
+        expected[str(Path(args.template).resolve())] = sha256(args.template)
+        expected[str(Path(args.template_mask).resolve())] = sha256(args.template_mask)
+    # A reviewed brain mask must be named again to reuse its preparation.
+    provided = saved.get("brain_extraction", {}).get("method") == "provided_mask"
+    if provided != bool(args.brain_mask):
+        return False
+    remaining = {path: digest for path, digest in inputs.items() if path not in expected}
+    if not args.template:
+        # Without --template the preparation used the checksum-pinned cached pair.
+        pinned = {ASSETS["template"][2], ASSETS["template_mask"][2]}
+        if sorted(remaining.values()) != sorted(pinned):
+            return False
+    elif remaining:
+        return False
     return (
         all(inputs.get(path) == digest for path, digest in expected.items())
-        and saved.get("lesion_labels") == args.labels
+        and sorted(saved.get("lesion_labels") or []) == sorted(args.labels)
     )
 
 
@@ -89,15 +104,35 @@ def main():
     parser.add_argument("--dilation", type=int, default=2,
                         help="Unconditional binary mask dilation in voxels (default: 2)")
     parser.add_argument(
-        "--no-contralateral-guidance", action="store_true",
-        help="Disable opposite-side anatomical guidance and intensity matching",
+        "--contralateral", choices=["whole", "component", "off"], default="whole",
+        help="Opposite-hemisphere guidance: 'whole' (default) when the entire large fill is "
+             "one-sided; 'component' for each one-sided component whose mirror is intact; 'off'",
     )
+    parser.add_argument(
+        "--no-contralateral-guidance", action="store_true",
+        help="Same as --contralateral off",
+    )
+    parser.add_argument("--coarse-readout", type=float, default=0.75,
+                        help="4 mm flow time at which the clean estimate is read (default 0.75)")
+    parser.add_argument("--stage2-endpoint-step", type=int, default=15,
+                        help="2 mm Euler step (of 20) at which the clean estimate is read (default 15)")
+    parser.add_argument("--stage3-endpoint-step", type=int, default=15,
+                        help="1 mm Euler step (of 20) at which the clean estimate is read; "
+                             "20 integrates to t=1 (default 15)")
+    parser.add_argument("--save-guide", action="store_true",
+                        help="Also write the 2 mm guide, upsampled to 1 mm, as OUTPUT.guide.nii.gz")
     parser.add_argument("--seed", type=int, default=909)
     parser.add_argument("--threads", type=int, default=4,
                         help="CPU threads for preprocessing and inference (default: 4)")
     args = parser.parse_args()
     if args.dilation < 0 or args.threads < 1:
         parser.error("--dilation must be nonnegative and --threads positive")
+    if not 0 < args.coarse_readout < 1:
+        parser.error("--coarse-readout must be between 0 and 1")
+    if not 0 <= args.stage2_endpoint_step <= 19:
+        parser.error("--stage2-endpoint-step must be in 0..19")
+    if not 10 <= args.stage3_endpoint_step <= 20:
+        parser.error("--stage3-endpoint-step must be in 10..20")
     if bool(args.template) != bool(args.template_mask):
         parser.error("Supply both --template and --template-mask, or neither")
 
@@ -115,6 +150,11 @@ def main():
         dilation=args.dilation,
         seed=args.seed,
         contralateral_guidance=not args.no_contralateral_guidance,
+        contralateral_mode="off" if args.no_contralateral_guidance else args.contralateral,
+        coarse_readout=args.coarse_readout,
+        stage2_endpoint_step=args.stage2_endpoint_step,
+        stage3_endpoint_step=args.stage3_endpoint_step,
+        save_guide=args.save_guide,
         threads=args.threads,
     )
     print(f"Inpainted MNI-space T1: {output}", flush=True)

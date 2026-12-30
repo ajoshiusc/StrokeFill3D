@@ -4,7 +4,7 @@
 
 ## Install
 
-See [Install](../README.md#install) in the README to create a virtual environment and install the package. After pulling source updates, rerun `python -m pip install -e '[preprocess]'` inside the active environment to refresh the command-line entry points.
+See [Install](../README.md#install) in the README to create a virtual environment and install the package. After pulling source updates, rerun `python -m pip install -e '.[preprocess]'` inside the active environment to refresh the command-line entry points.
 
 ## Run
 
@@ -48,7 +48,11 @@ The output stays in MNI space. The command does not export a native-space result
 | `--dilation N` | Dilate the mask by N voxels (default 2; `0` disables dilation) |
 | `--seed N` | Draw a different sample (default 909) |
 | `--prepared-dir DIR` | Choose where preprocessing is saved; a matching completed preparation is reused |
-| `--no-contralateral-guidance` | Don't use the opposite hemisphere as a guide (see below) |
+| `--contralateral component` | Use the opposite hemisphere for each one-sided component whose mirror is at least half intact (default `whole`: only one large one-sided fill) |
+| `--no-contralateral-guidance` | Don't use the opposite hemisphere as a guide (same as `--contralateral off`) |
+| `--stage3-endpoint-step N` | 1 mm step (of 20) at which the fill is read (default 15; 20 integrates fully) |
+| `--stage2-endpoint-step N` | 2 mm step (of 20) at which the guide is read (default 15) |
+| `--save-guide` | Also write the 2 mm anatomical guide as `….guide.nii.gz` |
 | `--device cpu` | Run without a GPU (slow) |
 | `--threads N` | Set CPU threads for preprocessing and inference (default 4) |
 
@@ -77,6 +81,7 @@ A 4 mm model predicts broad anatomy, a 2 mm model refines it, and a 1 mm rectifi
 - **The result is an estimate, not a recovery.** The tissue hidden by a real lesion is unknown, so plausible gyri and sulci do not show the patient's original anatomy. This is research software and has not been validated for clinical use.
 - For large one-sided lesions, the opposite hemisphere guides the fill, and the intensity of the filled region may be corrected toward it. The output JSON records whether this was used. Pass `--no-contralateral-guidance` if the opposite side is abnormal.
 - A single connected lesion component larger than 192 mm across is rejected rather than resized.
+- Large deep lesions (basal ganglia, thalamus, periventricular) are filled with less structure than cortical ones, because the published 4 mm and 2 mm stages were trained on cortical masks. `--contralateral component` helps when the mirror region is intact. A whole-brain retraining is in [experiments/hierarchical_rf_v2](../experiments/hierarchical_rf_v2/README.md).
 
 ## Example
 

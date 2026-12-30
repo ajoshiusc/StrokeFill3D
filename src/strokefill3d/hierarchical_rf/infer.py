@@ -8,36 +8,29 @@ from pathlib import Path
 import nibabel as nib
 import numpy as np
 import torch
-import torch.nn.functional as F
 from scipy.ndimage import binary_dilation, label
 
 from strokefill3d.mixed_rf.core import sample as sample_fine
-from strokefill3d.normal_prior.core import amp, coordinate_maps, file_hash, make_prior
+from strokefill3d.normal_prior.core import file_hash, make_prior
 from strokefill3d.normal_prior.external_infer import extract_patch, plan_tiles
 from strokefill3d.normal_prior.io import atomic_json
 
-from .coarse import build_model as build_coarse, coords_from_origin, sample as sample_coarse
-from .contralateral import calibrate_intensity, make_reference
+from .coarse import build_model as build_coarse
+from .contralateral import (
+    CONTRALATERAL_MODES,
+    calibrate_intensity,
+    make_component_reference,
+    make_reference,
+)
+from .guide import ROI_SIZE, extract as _extract, make_guide, roi_hidden, roi_start as _roi_start
 from .models import resolve_checkpoints
 
 MNI_ORIGIN = np.array([-98.0, -134.0, -72.0], dtype=np.float32)
-ROI_SIZE = 192
 PATCH_SIZE = 96
-
-
-def _extract(array, start, size, fill):
-    """Extract a cubic patch, padding outside the canonical MNI volume."""
-    start = np.asarray(start, dtype=int)
-    shape = np.asarray(array.shape)
-    lo = np.maximum(start, 0)
-    hi = np.minimum(start + size, shape)
-    patch = np.full((size,) * 3, fill, dtype=array.dtype)
-    if np.any(hi <= lo):
-        return patch
-    dst = tuple(slice(int(a - s), int(b - s)) for a, b, s in zip(lo, hi, start))
-    src = tuple(slice(int(a), int(b)) for a, b in zip(lo, hi))
-    patch[dst] = array[src]
-    return patch
+STAGE3_STEPS = 20
+ANCHOR_STEP = 9
+STAGE2_TAGS = {"3d_hierarchical_2mm_v1": "v1", "3d_hierarchical_2mm_v2": "v2"}
+STAGE3_TAGS = {"3d_hierarchical_guided_1mm_v1": "v1", "3d_hierarchical_guided_1mm_v2": "v2"}
 
 
 def _load_bundle(model_paths, device):
@@ -45,10 +38,14 @@ def _load_bundle(model_paths, device):
         name: torch.load(path, map_location="cpu", weights_only=True)
         for name, path in model_paths.items()
     }
-    if saved["stage2"].get("rf") != "3d_hierarchical_2mm_v1":
-        raise ValueError("stage2 checkpoint is not the supported hierarchical 2 mm model")
-    if saved["stage3"].get("rf") != "3d_hierarchical_guided_1mm_v1":
-        raise ValueError("stage3 checkpoint is not the supported guided 1 mm model")
+    stage2_generation = STAGE2_TAGS.get(saved["stage2"].get("rf"))
+    stage3_generation = STAGE3_TAGS.get(saved["stage3"].get("rf"))
+    if stage2_generation is None:
+        raise ValueError("stage2 checkpoint is not a supported hierarchical 2 mm model")
+    if stage3_generation is None:
+        raise ValueError("stage3 checkpoint is not a supported guided 1 mm model")
+    if stage3_generation == "v2" and stage2_generation != "v2":
+        raise ValueError("A v2 (whole-brain) stage3 checkpoint requires the matching v2 stage2 checkpoint")
     if saved["stage3"]["model_config"].get("in_channels") != 7:
         raise ValueError("Unexpected stage3 channel layout")
 
@@ -63,79 +60,14 @@ def _load_bundle(model_paths, device):
     stage3.load_state_dict(saved["stage3"]["model"])
     for model in (coarse, stage2, stage3):
         model.requires_grad_(False)
-    return (coarse, stage2, stage3), saved
+    # The 2 mm checkpoint decides how its guide was built during training.
+    return (coarse, stage2, stage3), saved, stage2_generation
 
 
-@torch.inference_mode()
-def _make_guide(
-    coarse, stage2, image_roi, hidden_roi, target_mask_roi, origin, seed, *, full_guide
+def _hierarchical_guide_volume(
+    coarse, stage2, normalized, brain, missing, seed, *,
+    policy="v1", coarse_readout=0.75, stage2_endpoint_step=15,
 ):
-    """Generate a 192 mm guide from coarse and middle-resolution RF stages."""
-    device = next(coarse.parameters()).device
-    image = torch.from_numpy(image_roi)[None, None].to(device)
-    hidden = torch.from_numpy(hidden_roi.astype(np.float32))[None, None].to(device)
-    target_mask = torch.from_numpy(target_mask_roi.astype(np.float32))[None, None].to(device)
-    valid = 1.0 - hidden
-
-    visible4 = F.avg_pool3d(image * valid, 4, 4) / F.avg_pool3d(valid, 4, 4).clamp_min(0.05)
-    hidden4 = F.max_pool3d(hidden, 4, 4) > 0
-    mask4 = F.max_pool3d(target_mask, 4, 4) > 0
-    visible4 = torch.where(hidden4, 0.0, visible4)
-    coords4 = coords_from_origin(origin, (48,) * 3, spacing=4, device=device)[None]
-    guide4 = sample_coarse(
-        coarse, visible4, hidden4, mask4, coords4, seed=seed, steps=12, readout=0.75
-    )
-
-    visible2 = F.avg_pool3d(image * valid, 2, 2) / F.avg_pool3d(valid, 2, 2).clamp_min(0.05)
-    hidden2 = F.max_pool3d(hidden, 2, 2) > 0
-    mask2 = F.max_pool3d(target_mask, 2, 2) > 0
-    visible2 = torch.where(hidden2, 0.0, visible2)
-    if full_guide:
-        guide2 = F.interpolate(
-            guide4, size=visible2.shape[2:], mode="trilinear", align_corners=False
-        )
-    else:
-        # The checkpoint was trained with the central 96 mm of coarse guidance.
-        guide2 = visible2.clone()
-        guide2[..., 24:72, 24:72, 24:72] = F.interpolate(
-            guide4[..., 12:36, 12:36, 12:36],
-            size=(48,) * 3,
-            mode="trilinear",
-            align_corners=False,
-        )
-    origin_t = torch.as_tensor(origin, dtype=torch.float32, device=device)[None]
-    coords2 = coordinate_maps(origin_t, (96, 96, 96), 2)
-    generator = torch.Generator(device=device).manual_seed(int(seed) + 1)
-    state = torch.where(mask2, torch.randn(visible2.shape, generator=generator, device=device), visible2)
-    clean = state
-    for step in range(16):
-        time_value = step / 20.0
-        time = state.new_full((1,), time_value)
-        with amp(device):
-            clean = stage2(
-                torch.cat([state, visible2, mask2.float(), coords2, guide2], 1),
-                time * 1000.0,
-            ).float()
-        if step == 15:
-            break
-        velocity = (clean - state) / max(1.0 - time_value, 0.05)
-        state = torch.where(mask2, state + 0.05 * velocity, visible2)
-    pred2 = torch.where(mask2, clean.clamp(-1, 1), visible2)
-    return F.interpolate(pred2, size=(ROI_SIZE,) * 3, mode="trilinear", align_corners=False)[0, 0].cpu().numpy()
-
-
-def _roi_start(lo, hi, size=ROI_SIZE):
-    """Start of the context window centred on the voxel bounds [lo, hi).
-
-    Rounding the centre can leave a component one voxel short of the window
-    when it spans exactly ``size``; shift only that case so it fits.
-    """
-    lo, hi = np.asarray(lo, dtype=int), np.asarray(hi, dtype=int)
-    center = np.rint((lo + hi - 1) / 2.0).astype(int)
-    return np.clip(center - size // 2, hi - size, lo)
-
-
-def _hierarchical_guide_volume(coarse, stage2, normalized, brain, missing, seed):
     """Build a spatial guide for every masked component using its full context."""
     if not missing.any():
         raise ValueError("The effective inpainting mask is empty")
@@ -162,13 +94,12 @@ def _hierarchical_guide_volume(coarse, stage2, normalized, brain, missing, seed)
         brain_roi = _extract(brain, roi_start, ROI_SIZE, False).astype(bool)
         missing_roi = _extract(missing, roi_start, ROI_SIZE, True).astype(bool)
         target_roi = _extract(component_mask, roi_start, ROI_SIZE, False).astype(bool)
-        full_guide = bool(np.any(hi - lo > PATCH_SIZE))
+        full_guide = policy == "v2" or bool(np.any(hi - lo > PATCH_SIZE))
         full_guide_count += int(full_guide)
-        # For the wider guide retain the acquired background as observed, as
-        # in training. The missing crop still hides padding and all lesions.
-        hidden_roi = missing_roi if full_guide else missing_roi | ~brain_roi
+        # The missing crop hides padding and all lesions in either policy.
+        hidden_roi = roi_hidden(missing_roi, brain_roi, policy=policy, full_guide=full_guide)
         origin = MNI_ORIGIN + roi_start.astype(np.float32)
-        pred = _make_guide(
+        pred = make_guide(
             coarse,
             stage2,
             image_roi,
@@ -177,6 +108,8 @@ def _hierarchical_guide_volume(coarse, stage2, normalized, brain, missing, seed)
             origin,
             seed + component,
             full_guide=full_guide,
+            coarse_readout=coarse_readout,
+            stage2_endpoint_step=stage2_endpoint_step,
         )
         local = points - roi_start
         if not np.all((local >= 0) & (local < ROI_SIZE)):
@@ -205,10 +138,33 @@ def inpaint_prepared(
     seed=909,
     contralateral_guidance=True,
     threads=4,
+    contralateral_mode="whole",
+    coarse_readout=0.75,
+    stage2_endpoint_step=15,
+    stage3_endpoint_step=15,
+    save_guide=False,
 ):
-    """Run the hierarchical model on a completed external preprocessing folder."""
+    """Run the hierarchical model on a completed external preprocessing folder.
+
+    ``contralateral_mode`` is ``whole`` (published behaviour: one large
+    one-sided fill), ``component`` (each one-sided component with an intact
+    mirror image) or ``off``. ``contralateral_guidance=False`` also means off.
+    ``stage3_endpoint_step`` 20 integrates the 1 mm flow to t = 1 instead of
+    reading its clean-image estimate at step/20.
+    """
     if threads < 1:
         raise ValueError("threads must be positive")
+    if contralateral_mode not in CONTRALATERAL_MODES:
+        raise ValueError(f"contralateral_mode must be one of {CONTRALATERAL_MODES}")
+    if not contralateral_guidance:
+        contralateral_mode = "off"
+    if not 0.0 < coarse_readout < 1.0:
+        raise ValueError("coarse_readout must be in (0, 1)")
+    if not 0 <= stage2_endpoint_step < 20:
+        raise ValueError("stage2_endpoint_step must be in [0, 19]")
+    if not ANCHOR_STEP < stage3_endpoint_step <= STAGE3_STEPS:
+        raise ValueError(f"stage3_endpoint_step must be in [{ANCHOR_STEP + 1}, {STAGE3_STEPS}]")
+    fine_endpoint = None if stage3_endpoint_step == STAGE3_STEPS else int(stage3_endpoint_step)
     prepared = Path(prepared_dir)
     output = Path(output)
     prep_json = prepared / "preprocessing.json"
@@ -250,16 +206,25 @@ def inpaint_prepared(
     if target_device.type == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA was requested but is not available")
     torch.set_num_threads(int(threads))
-    (coarse, stage2, stage3), saved = _load_bundle(model_paths, target_device)
+    (coarse, stage2, stage3), saved, guide_policy = _load_bundle(model_paths, target_device)
     guide_volume, component_count, full_guide_count = _hierarchical_guide_volume(
-        coarse, stage2, normalized, brain, missing, seed
+        coarse, stage2, normalized, brain, missing, seed,
+        policy=guide_policy, coarse_readout=coarse_readout,
+        stage2_endpoint_step=stage2_endpoint_step,
     )
+    if save_guide:
+        guide_header = image_nii.header.copy()
+        guide_header.set_data_dtype(np.float32)
+        guide_raw = np.where(missing, (guide_volume + 1.0) * 0.5 * (hi - lo) + lo, raw).astype(np.float32)
+        nib.save(nib.Nifti1Image(guide_raw, image_nii.affine, guide_header), str(output) + ".guide.nii.gz")
 
-    reference = (
-        make_reference(normalized, observed, missing, PATCH_SIZE)
-        if contralateral_guidance
-        else None
-    )
+    reference, calibration_region, component_records = None, missing, []
+    if contralateral_mode == "whole":
+        reference = make_reference(normalized, observed, missing, PATCH_SIZE)
+    elif contralateral_mode == "component":
+        reference, calibration_region, component_records = make_component_reference(
+            normalized, observed, missing
+        )
     if reference is not None:
         anchor_image, anchor_weight, depth = reference
         guide_weight = 0.65 * anchor_weight[missing]
@@ -296,7 +261,7 @@ def inpaint_prepared(
                 "anchor_weight": torch.from_numpy(
                     extract_patch(anchor_weight, start)[None, None]
                 ).to(target_device),
-                "anchor_step": 9,
+                "anchor_step": ANCHOR_STEP,
             }
         prediction = sample_fine(
             stage3,
@@ -304,9 +269,9 @@ def inpaint_prepared(
             mask_t,
             origin,
             seed=seed + tile_index,
-            steps=20,
+            steps=STAGE3_STEPS,
             tissue_priors=guide_t,
-            endpoint_step=15,
+            endpoint_step=fine_endpoint,
             initial_noise=noise_t,
             **anchor,
         )[0, 0].cpu().numpy()
@@ -328,7 +293,9 @@ def inpaint_prepared(
     result[missing] = accumulated[missing] / accumulated_weight[missing]
     intensity_calibration = {"applied": False, "reason": "no_contralateral_reference"}
     if reference is not None:
-        intensity_calibration = calibrate_intensity(result, raw, observed, missing, depth, lo, hi)
+        intensity_calibration = calibrate_intensity(
+            result, raw, observed, calibration_region, depth, lo, hi
+        )
     if not np.array_equal(result[~missing], raw[~missing]):
         raise RuntimeError("Observed voxels changed during inference")
     if not np.isfinite(result).all():
@@ -348,17 +315,24 @@ def inpaint_prepared(
             "mask_dilation_voxels": int(dilation),
             "components": int(component_count),
             "components_with_full_coarse_guide": full_guide_count,
+            "guide_policy": guide_policy,
             "contralateral_guidance": {
-                "enabled": bool(contralateral_guidance),
+                "enabled": contralateral_mode != "off",
+                "mode": contralateral_mode,
                 "applied": reference is not None,
-                "flow_anchor_step": 9 if reference is not None else None,
+                "guided_voxels": int(calibration_region.sum()) if reference is not None else 0,
+                "components": component_records,
+                "flow_anchor_step": ANCHOR_STEP if reference is not None else None,
             },
             "intensity_calibration": intensity_calibration,
             "tiles": int(len(plans)),
             "tile_stitching": "raised_cosine_weighted_overlap",
             "noise_coupling": "shared_spatial_gaussian",
-            "flow_steps": {"coarse": 12, "stage2": 16, "stage3": 20},
-            "stage3_endpoint_step": 15,
+            "flow_steps": {"coarse": 12, "stage2": stage2_endpoint_step + 1, "stage3": STAGE3_STEPS},
+            "coarse_readout": float(coarse_readout),
+            "stage2_endpoint_step": int(stage2_endpoint_step),
+            "stage3_endpoint_step": int(stage3_endpoint_step),
+            "guide_saved": bool(save_guide),
             "seed": int(seed),
             "normalization_percentiles": [float(lo), float(hi)],
             "outside_mask_max_error": 0.0,

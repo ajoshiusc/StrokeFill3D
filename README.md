@@ -34,7 +34,7 @@ After pulling updates to an existing checkout, refresh the editable install so i
 
 ```bash
 source .venv/bin/activate
-python -m pip install -e '[preprocess]'
+python -m pip install -e '.[preprocess]'
 ```
 
 ## Quick start
