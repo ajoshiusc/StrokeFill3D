@@ -104,9 +104,10 @@ def main():
     parser.add_argument("--dilation", type=int, default=2,
                         help="Unconditional binary mask dilation in voxels (default: 2)")
     parser.add_argument(
-        "--contralateral", choices=["whole", "component", "off"], default="whole",
-        help="Opposite-hemisphere guidance: 'whole' (default) when the entire large fill is "
-             "one-sided; 'component' for each one-sided component whose mirror is intact; 'off'",
+        "--contralateral", choices=["whole", "component", "off"], default="component",
+        help="Opposite-hemisphere guidance: 'component' (default) for each one-sided component "
+             "whose mirror is intact; 'whole' only when the entire large fill is one-sided "
+             "(earlier behaviour); 'off'",
     )
     parser.add_argument(
         "--no-contralateral-guidance", action="store_true",

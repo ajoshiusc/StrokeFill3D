@@ -138,7 +138,7 @@ def inpaint_prepared(
     seed=909,
     contralateral_guidance=True,
     threads=4,
-    contralateral_mode="whole",
+    contralateral_mode="component",
     coarse_readout=0.75,
     stage2_endpoint_step=15,
     stage3_endpoint_step=15,
@@ -146,9 +146,9 @@ def inpaint_prepared(
 ):
     """Run the hierarchical model on a completed external preprocessing folder.
 
-    ``contralateral_mode`` is ``whole`` (published behaviour: one large
-    one-sided fill), ``component`` (each one-sided component with an intact
-    mirror image) or ``off``. ``contralateral_guidance=False`` also means off.
+    ``contralateral_mode`` is ``component`` (default: each one-sided
+    component with an intact mirror image), ``whole`` (the v1 behaviour: one
+    large one-sided fill) or ``off``. ``contralateral_guidance=False`` also means off.
     ``stage3_endpoint_step`` 20 integrates the 1 mm flow to t = 1 instead of
     reading its clean-image estimate at step/20.
     """

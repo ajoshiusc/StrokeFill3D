@@ -87,7 +87,7 @@ MAE alone favours blurry fills, so read it together with `grad`, `texture` and t
 
 ## Results (30 held-out test subjects)
 
-Status: experimental. v2 is not the default and is not published. Mean absolute error in 0–1 intensity units over the whole fill ("deep" is the part at least 15 mm from the fill edge); lower is better. Both columns use `--contralateral component`.
+Status: experimental. v2 is not the default and is not published. Mean absolute error in 0–1 intensity units over the whole fill ("deep" is the part at least 15 mm from the fill edge); lower is better. Both columns use `--contralateral component`, now the default. The `default` and `full` variants in `summary.md` used `whole`.
 
 | Mask class | Published, all / deep | v2, all / deep |
 |---|---|---|
@@ -112,13 +112,13 @@ These work with both published and v2 checkpoints (`strokefill-inpaint --help`):
 
 | Option | Default | Effect |
 |---|---|---|
-| `--contralateral component` | `whole` | opposite-hemisphere guidance for each one-sided component whose mirror is at least half intact, rather than only for one large one-sided fill |
+| `--contralateral {component,whole,off}` | `component` | `component`: guidance for each one-sided component whose mirror is at least half intact; `whole`: only one large one-sided fill (earlier default) |
 | `--stage3-endpoint-step N` | 15 | 1 mm Euler step (of 20) at which the clean estimate is read; 20 integrates fully |
 | `--stage2-endpoint-step N` | 15 | the same for the 2 mm stage (0–19) |
 | `--coarse-readout T` | 0.75 | flow time at which the 4 mm estimate is read |
 | `--save-guide` | off | also write the 2 mm guide as `OUTPUT.guide.nii.gz` |
 
-With default options the published model's output is unchanged, bit for bit.
+With `--contralateral whole` and otherwise default options the published model's output is unchanged, bit for bit. The default became `component` after the benchmark below; benchmark variants named `default` and `full` there used `whole`.
 
 ## Files
 

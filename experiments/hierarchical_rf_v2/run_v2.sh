@@ -53,9 +53,9 @@ for stage in coarse stage2 stage3; do ln -sfn "$RUN/$stage/best.pt" "$RUN/bundle
 "$PY" "$HERE/evaluate_regions.py" --bank-root "$V2_BANK" --split test --subjects "${EVAL_SUBJECTS:-30}" \
   --output "$RUN/benchmark" \
   --bundle published=hf --bundle v2="$RUN/bundle" \
-  --variant default= \
+  --variant default=contralateral_mode:whole \
   --variant component=contralateral_mode:component \
-  --variant full=stage3_endpoint_step:20,stage2_endpoint_step:19 \
+  --variant full=contralateral_mode:whole,stage3_endpoint_step:20,stage2_endpoint_step:19 \
   --variant component_full=contralateral_mode:component,stage3_endpoint_step:20,stage2_endpoint_step:19 \
   "${EXTRA_MASKS[@]}" 2>&1 | tee -a "$RUN/benchmark.log"
 echo "Done. Bundle: $RUN/bundle   Benchmark: $RUN/benchmark/summary.md"

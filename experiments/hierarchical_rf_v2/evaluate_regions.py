@@ -16,8 +16,8 @@ Example::
 
     python evaluate_regions.py --bank-root BANK --output OUT \\
         --bundle published=hf --bundle v2=/runs/v2_bundle \\
-        --variant default= --variant component=contralateral_mode:component \\
-        --variant full=stage3_endpoint_step:20,stage2_endpoint_step:19 \\
+        --variant default=contralateral_mode:whole --variant component=contralateral_mode:component \\
+        --variant full=contralateral_mode:whole,stage3_endpoint_step:20,stage2_endpoint_step:19 \\
         --extra-mask tbi=/path/inpaint_mask_MNI.nii.gz
 """
 
@@ -141,7 +141,7 @@ def main():
     a = p.parse_args()
 
     bundles = parse_pairs(a.bundle or ["published=hf"], "bundle")
-    variants = {k: parse_variant(v) for k, v in parse_pairs(a.variant or ["default="], "variant").items()}
+    variants = {k: parse_variant(v) for k, v in parse_pairs(a.variant or ["default=contralateral_mode:whole"], "variant").items()}
     for name, location in list(bundles.items()):
         if location == "hf":
             paths = resolve_checkpoints()

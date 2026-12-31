@@ -48,7 +48,7 @@ The output stays in MNI space. The command does not export a native-space result
 | `--dilation N` | Dilate the mask by N voxels (default 2; `0` disables dilation) |
 | `--seed N` | Draw a different sample (default 909) |
 | `--prepared-dir DIR` | Choose where preprocessing is saved; a matching completed preparation is reused |
-| `--contralateral component` | Use the opposite hemisphere for each one-sided component whose mirror is at least half intact (default `whole`: only one large one-sided fill) |
+| `--contralateral {component,whole,off}` | Opposite-hemisphere guidance. `component` (default): each one-sided component whose mirror is at least half intact. `whole`: only one large one-sided fill (the behaviour of earlier releases, use it to reproduce earlier outputs). `off`: none |
 | `--no-contralateral-guidance` | Don't use the opposite hemisphere as a guide (same as `--contralateral off`) |
 | `--stage3-endpoint-step N` | 1 mm step (of 20) at which the fill is read (default 15; 20 integrates fully) |
 | `--stage2-endpoint-step N` | 2 mm step (of 20) at which the guide is read (default 15) |
@@ -79,10 +79,10 @@ strokefill-download-assets --cache-dir /path/to/asset_cache
 A 4 mm model predicts broad anatomy, a 2 mm model refines it, and a 1 mm rectified-flow model generates the final detail in overlapping 96³ windows.
 
 - **The result is an estimate, not a recovery.** The tissue hidden by a real lesion is unknown, so plausible gyri and sulci do not show the patient's original anatomy. This is research software and has not been validated for clinical use.
-- For large one-sided lesions, the opposite hemisphere guides the fill, and the intensity of the filled region may be corrected toward it. The output JSON records whether this was used. Pass `--no-contralateral-guidance` if the opposite side is abnormal.
+- For large one-sided lesions, the opposite hemisphere guides the fill, and the intensity of the filled region may be corrected toward it. The output JSON records whether this was used. Pass `--no-contralateral-guidance` if the opposite side is abnormal. Outputs from releases before this default change can be reproduced with `--contralateral whole`.
 - A single connected lesion component larger than 192 mm across is rejected rather than resized.
-- Large deep or one-sided lesions: use `--contralateral component`. In a 30-subject held-out benchmark with the published weights, it lowered error on every lesion class except midline ones, and gave the lowest overall error of the settings tested (0.106 vs 0.115 with the default). The published 4 mm and 2 mm stages were trained on cortical masks, so deep fills are still smoother than real tissue.
-- `--contralateral component` does nothing for lesions that cross the midline, lie on both sides, or have a mostly missing mirror region, and it assumes the brain is roughly symmetric. Midline deep lesions are still filled with little structure. A whole-brain retraining (v2) gave better midline fills but was worse near the lesion edge elsewhere, so it is not the default. See [experiments/hierarchical_rf_v2](../experiments/hierarchical_rf_v2/README.md).
+- Large deep or one-sided lesions: `--contralateral component` is the default. In a 30-subject held-out benchmark with the published weights, it lowered error on every lesion class except midline ones, and gave the lowest overall error of the settings tested (0.106 vs 0.115 with the earlier `whole` behaviour). The published 4 mm and 2 mm stages were trained on cortical masks, so deep fills are still smoother than real tissue.
+- `component` guidance does nothing for lesions that cross the midline, lie on both sides, or have a mostly missing mirror region, and it assumes the brain is roughly symmetric. Midline deep lesions are still filled with little structure. A whole-brain retraining (v2) gave better midline fills but was worse near the lesion edge elsewhere, so it is not the default. See [experiments/hierarchical_rf_v2](../experiments/hierarchical_rf_v2/README.md).
 
 ## Example
 

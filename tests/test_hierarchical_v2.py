@@ -70,6 +70,12 @@ class GuidePolicyTest(unittest.TestCase):
 
 
 class InferenceOptionTest(unittest.TestCase):
+    def test_component_guidance_is_the_default(self):
+        import inspect
+        self.assertEqual(inspect.signature(inpaint_prepared).parameters["contralateral_mode"].default, "component")
+        source = (Path(__file__).parents[1] / "src/strokefill3d/hierarchical_rf/cli.py").read_text()
+        self.assertIn('choices=["whole", "component", "off"], default="component"', source)
+
     def test_invalid_options_fail_before_any_file_is_read(self):
         for options in ({"stage3_endpoint_step": 9}, {"stage3_endpoint_step": 21},
                         {"stage2_endpoint_step": 20}, {"coarse_readout": 1.0},
