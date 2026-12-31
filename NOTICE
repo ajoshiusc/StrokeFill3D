@@ -36,8 +36,9 @@ MNI152NLin2009aSym template
 The template and mask are retrieved from the TemplateFlow distribution.
 https://github.com/templateflow/tpl-MNI152NLin2009aSym
 Please acknowledge the original template authors and TemplateFlow.
-Template reference: Fonov VS et al. NeuroImage 54(1), 313-327 (2011).
-https://doi.org/10.1016/j.neuroimage.2010.07.033
+Template references: Fonov VS et al. NeuroImage 54(1), 313-327 (2011),
+https://doi.org/10.1016/j.neuroimage.2010.07.033 ; and Fonov VS et al. NeuroImage
+47, S102 (2009), https://doi.org/10.1016/S1053-8119(09)70884-5
 TemplateFlow: Ciric R et al. Nature Methods 19, 1568-1571 (2022).
 https://doi.org/10.1038/s41592-022-01681-2
 The template distribution includes the following permission notice:
