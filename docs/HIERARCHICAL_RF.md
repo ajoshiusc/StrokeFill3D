@@ -114,7 +114,7 @@ Midline deep lesions are unchanged because there is no one-sided mirror to use. 
 
 ### Comparison with a 2.5D diffusion baseline
 
-One synthetic lesion per external cohort on an intact held-out scan (subject-disjoint final holdout). Both methods got the same brain-only MNI image and the same fill mask; the baseline's output was mapped to the same intensity scale with a linear fit on observed brain voxels. `component` guidance was applied in all four cases.
+One synthetic lesion per cohort (ATLAS, ARC, EPIBIOS, EPISURG and BraTS) on an intact held-out scan (subject-disjoint final holdout). Both methods got the same brain-only MNI image and the same fill mask; the baseline's output was mapped to the same intensity scale with a linear fit on observed brain voxels. `component` guidance was applied in all five cases.
 
 | Dataset | Fill (voxels) | StrokeFill3D | 2.5D diffusion baseline |
 |---|---|---|---|
@@ -122,10 +122,11 @@ One synthetic lesion per external cohort on an intact held-out scan (subject-dis
 | ARC | 105,489 | **0.132** | 0.142 |
 | EPIBIOS | 121,746 | **0.131** | 0.219 |
 | EPISURG | 94,647 | **0.200** | 0.280 |
+| BraTS | 97,978 | **0.118** | 0.270 |
 
 ![Synthetic lesions: truth, masked input, StrokeFill3D and the baseline](images/compare_baseline_synthetic.png)
 
-Real lesions from the same scans (each scan's own injury mask, no extra dilation) have no ground truth, so they are shown for visual comparison only:
+Real lesions from the same scans (each scan's own lesion or tumor mask, no extra dilation) have no ground truth, so they are shown for visual comparison only:
 
 ![Real lesions: input, StrokeFill3D and the baseline](images/compare_baseline_real.png)
 
@@ -133,7 +134,7 @@ A hard case: a real EPIBIOS TBI lesion (327,000 voxels in five components, deep 
 
 ![Real TBI case: input, StrokeFill3D and the baseline](images/real_case_tbi_baseline.png)
 
-These are four cases, one slice each, so they illustrate the benchmark and do not replace it.
+These are five cases, one slice each, so they illustrate the benchmark and do not replace it.
 
 ### Run time and memory
 
@@ -143,7 +144,7 @@ These are four cases, one slice each, so they illustrate the benchmark and do no
 | Inference only, 105k-voxel fill, 2 tiles | RTX 4090 | 3.1 s |
 | Full pipeline for the 327k-voxel TBI case (SynthStrip, N4, registration, inference) | RTX 2060 (6 GB) | 1 min 53 s |
 | 2.5D diffusion baseline, same TBI case | RTX 2060 (6 GB) | 72 min |
-| 2.5D diffusion baseline, eight cases of 41k–152k voxels | RTX 4090 | 4.5–9 min each |
+| 2.5D diffusion baseline, ten cases of 41k–165k voxels | RTX 4090 | 4.5–9 min each |
 
 Inference time grows with the number of 96³ tiles needed to cover the fill. Peak PyTorch GPU memory during inference was 0.64 GiB on the 4090 for both cases. Inference also runs on the CPU (`--device cpu`); CPU times were not measured.
 
