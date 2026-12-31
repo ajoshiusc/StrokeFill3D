@@ -62,6 +62,10 @@ A synthetic lesion on an intact scan from the subject-disjoint held-out set, so 
 
 ![Simulated lesion example](docs/images/hierarchical_simulated_example.png)
 
+## Results
+
+On a held-out benchmark of 30 subjects with synthetic lesions of eight kinds, the default `--contralateral component` setting lowered mean error inside the fill from 0.115 to 0.106 compared with the earlier behaviour, and error deep inside large fills from 0.183 to 0.154. On four held-out synthetic cases, one per external cohort, it had lower error than a 2.5D diffusion baseline (0.131–0.200 against 0.142–0.280). Inference takes a few seconds on an RTX 4090 once the scan is preprocessed. Tables, figures, run times and limits are in the [Performance section of the user guide](docs/HIERARCHICAL_RF.md#performance).
+
 ## Documentation
 
 - [User guide](docs/HIERARCHICAL_RF.md): options, outputs, offline use, limitations

@@ -99,6 +99,8 @@ MAE alone favours blurry fills, so read it together with `grad`, `texture` and t
 
 ## Results (30 held-out test subjects)
 
+The full tables are in [results/summary.md](results/summary.md) (all five metrics by mask class and setting) and [results/summary.json](results/summary.json). Variants named `default` and `full` there used `--contralateral whole`. Per-subject results and panels are not stored in the repository.
+
 Status: experimental. v2 is not the default and is not published. Mean absolute error in 0–1 intensity units over the whole fill ("deep" is the part at least 15 mm from the fill edge); lower is better. Both columns use `--contralateral component`, now the default. The `default` and `full` variants in `summary.md` used `whole`.
 
 | Mask class | Published, all / deep | v2, all / deep |
