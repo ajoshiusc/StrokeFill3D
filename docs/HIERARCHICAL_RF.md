@@ -81,7 +81,8 @@ A 4 mm model predicts broad anatomy, a 2 mm model refines it, and a 1 mm rectifi
 - **The result is an estimate, not a recovery.** The tissue hidden by a real lesion is unknown, so plausible gyri and sulci do not show the patient's original anatomy. This is research software and has not been validated for clinical use.
 - For large one-sided lesions, the opposite hemisphere guides the fill, and the intensity of the filled region may be corrected toward it. The output JSON records whether this was used. Pass `--no-contralateral-guidance` if the opposite side is abnormal.
 - A single connected lesion component larger than 192 mm across is rejected rather than resized.
-- Large deep lesions (basal ganglia, thalamus, periventricular) are filled with less structure than cortical ones, because the published 4 mm and 2 mm stages were trained on cortical masks. `--contralateral component` helps when the mirror region is intact. A whole-brain retraining is in [experiments/hierarchical_rf_v2](../experiments/hierarchical_rf_v2/README.md).
+- Large deep or one-sided lesions: use `--contralateral component`. In a 30-subject held-out benchmark with the published weights, it lowered error on every lesion class except midline ones, and gave the lowest overall error of the settings tested (0.106 vs 0.115 with the default). The published 4 mm and 2 mm stages were trained on cortical masks, so deep fills are still smoother than real tissue.
+- `--contralateral component` does nothing for lesions that cross the midline, lie on both sides, or have a mostly missing mirror region, and it assumes the brain is roughly symmetric. Midline deep lesions are still filled with little structure. A whole-brain retraining (v2) gave better midline fills but was worse near the lesion edge elsewhere, so it is not the default. See [experiments/hierarchical_rf_v2](../experiments/hierarchical_rf_v2/README.md).
 
 ## Example
 

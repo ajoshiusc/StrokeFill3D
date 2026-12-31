@@ -85,6 +85,27 @@ Resumed runs draw fresh training examples rather than replaying the exact sequen
 
 MAE alone favours blurry fills, so read it together with `grad`, `texture` and the panels.
 
+## Results (30 held-out test subjects)
+
+Status: experimental. v2 is not the default and is not published. Mean absolute error in 0–1 intensity units over the whole fill ("deep" is the part at least 15 mm from the fill edge); lower is better. Both columns use `--contralateral component`.
+
+| Mask class | Published, all / deep | v2, all / deep |
+|---|---|---|
+| midline_deep | 0.128 / 0.238 | **0.100 / 0.173** |
+| deep_grey | 0.085 / 0.131 | **0.081 / 0.114** |
+| periventricular | **0.077** / 0.110 | 0.080 / **0.101** |
+| bilateral | **0.108** / 0.142 | 0.117 / **0.138** |
+| posterior_fossa | **0.099** / 0.161 | 0.106 / **0.135** |
+| territorial | **0.122** / 0.136 | 0.132 / 0.136 |
+| cortical | **0.122 / 0.191** | 0.148 / 0.197 |
+| tbi (real mask on intact scans) | **0.110** / 0.139 | 0.132 / **0.135** |
+| all classes | **0.106** / 0.154 | 0.112 / 0.143 |
+
+- v2 clearly helps midline deep lesions, where mirror guidance cannot apply, and gives lower deep-region error on most classes.
+- v2 is worse near the lesion edge (mean edge error 0.096 vs 0.081) and on cortical and territorial masks. The cause has not been isolated: candidates are the full 192 mm guide, the wider mask mix, or the class-macro selection metric.
+- The published weights with `--contralateral component` gave the lowest overall error, so that is the recommended setting for large one-sided lesions.
+- Error rewards smooth fills. On the real TBI case (EPIBIOS 3_21_0065) v2 restores ventricle and deep-grey structure that the published fill lacks, with more contrast than the original.
+
 ## Inference options added for this work
 
 These work with both published and v2 checkpoints (`strokefill-inpaint --help`):
