@@ -77,6 +77,10 @@ On a held-out benchmark of 30 subjects with synthetic lesions of eight kinds, th
 
 Preprocessing uses SynthStrip for brain extraction, SimpleITK/ITK for N4 bias correction and registration, and the MNI152NLin2009aSym template from TemplateFlow. The model uses PyTorch and MONAI. Please cite the original authors. Citations, licenses and details are in the [user guide](docs/HIERARCHICAL_RF.md#third-party-software-and-credits) and in [NOTICE](NOTICE).
 
+## Acknowledgements
+
+Parts of the code, experiments and documentation were developed with assistance from Claude (Anthropic), under the authors' direction and review. The authors are responsible for the content.
+
 ## License
 
 Apache-2.0. MRI data and checkpoints are not stored in this repository. See [NOTICE](NOTICE) for third-party components.
