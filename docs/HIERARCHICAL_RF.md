@@ -92,6 +92,58 @@ A synthetic cortical lesion was placed on an intact scan from an external valida
 
 This case was also inspected during model selection, so it is not an independent test.
 
+## Performance
+
+All errors are mean absolute error inside the filled region, as a fraction of the 1–99 % intensity range, so lower is better. Error rewards smooth fills, so read it together with the images.
+
+### Held-out benchmark (30 test subjects, published weights)
+
+Synthetic masks of seven classes plus one real TBI-shaped mask were hidden on intact scans from ten cohorts, so the true tissue is known. `component` is the default; `whole` is the earlier behaviour (`--contralateral whole`).
+
+| Mask class | `whole` | `component` (default) |
+|---|---|---|
+| bilateral | 0.120 | **0.108** |
+| cortical | 0.127 | **0.122** |
+| deep_grey | 0.093 | **0.085** |
+| midline_deep | 0.128 | 0.128 |
+| periventricular | 0.087 | **0.077** |
+| posterior_fossa | 0.101 | **0.099** |
+| territorial | 0.141 | **0.122** |
+| tbi (real mask shape) | 0.125 | **0.110** |
+| all | 0.115 | **0.106** |
+
+Midline deep lesions are unchanged because there is no one-sided mirror to use. Error at least 15 mm inside the fill falls from 0.183 to 0.154 over all classes. Details and the whole-brain v2 model are in [experiments/hierarchical_rf_v2](../experiments/hierarchical_rf_v2/README.md).
+
+### Comparison with a 2.5D diffusion baseline
+
+One synthetic lesion per external cohort on an intact held-out scan (subject-disjoint final holdout). Both methods got the same brain-only MNI image and the same fill mask; the baseline's output was mapped to the same intensity scale with a linear fit on observed brain voxels. `component` guidance was applied in all four cases.
+
+| Dataset | Fill (voxels) | StrokeFill3D | 2.5D diffusion baseline |
+|---|---|---|---|
+| ATLAS | 151,601 | **0.158** | 0.168 |
+| ARC | 105,489 | **0.132** | 0.142 |
+| EPIBIOS | 121,746 | **0.131** | 0.219 |
+| EPISURG | 94,647 | **0.200** | 0.280 |
+
+![Synthetic lesions: truth, masked input, StrokeFill3D and the baseline](images/compare_baseline_synthetic.png)
+
+Real lesions from the same scans (each scan's own injury mask, no extra dilation) have no ground truth, so they are shown for visual comparison only:
+
+![Real lesions: input, StrokeFill3D and the baseline](images/compare_baseline_real.png)
+
+For the real EPIBIOS TBI case (327,000 voxels in five components, deep and large), the published model fills the deep region with little structure. The whole-brain v2 model restores ventricle and deep-grey structure but is not the default:
+
+![Real TBI case: published, published with component guidance, v2, baseline](images/real_case_tbi_v2_baseline.png)
+
+These are four cases, one slice each, so they illustrate the benchmark and do not replace it.
+
+### Run time
+
+| Case | StrokeFill3D | 2.5D diffusion baseline |
+|---|---|---|
+| Real TBI case, 327k voxels, RTX 2060 (6 GB) | 1 min 53 s | 72 min |
+| Four synthetic and four real cases, RTX 4090 | not timed | 4.5–9 min each |
+
 ## Older models
 
 Earlier models remain available for comparison: `strokefill-inpaint-normal-prior` (latent normal prior) and `python -m strokefill3d.mixed_rf.infer` (RF96). See [archived notes](archive/README.md). Training of the current model is described in [experiments/hierarchical_rf_v1](../experiments/hierarchical_rf_v1/README.md).
