@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "strokefill3d"
-version = "0.1.0"
+version = "1.0.0"
 description = "MONAI normal-prior rectified-flow research code for 3D T1 MRI stroke lesion inpainting"
 readme = "README.md"
 requires-python = ">=3.10"
