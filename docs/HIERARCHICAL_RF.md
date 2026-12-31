@@ -24,7 +24,6 @@ The command:
 3. aligns the T1 affinely to the MNI152NLin2009aSym 1 mm template,
 4. fills the dilated lesion with the three-stage model.
 
-The current fine-stage checkpoint was selected at update 19,000 of a 20,000-update training run. That run used 4,080 training scans from 10 cohorts. Its held-out validation set had 40 scans. The coarse and middle checkpoints remain the established earlier stages.
 
 ## Outputs
 
@@ -48,8 +47,8 @@ The output stays in MNI space. The command does not export a native-space result
 | `--dilation N` | Dilate the mask by N voxels (default 2; `0` disables dilation) |
 | `--seed N` | Draw a different sample (default 909) |
 | `--prepared-dir DIR` | Choose where preprocessing is saved; a matching completed preparation is reused |
-| `--contralateral {component,whole,off}` | Opposite-hemisphere guidance. `component` (default): each one-sided component whose mirror is at least half intact. `whole`: only one large one-sided fill (the behaviour of earlier releases, use it to reproduce earlier outputs). `off`: none |
-| `--no-contralateral-guidance` | Don't use the opposite hemisphere as a guide (same as `--contralateral off`) |
+| `--contralateral {component,whole,off}` | Opposite-hemisphere guidance. `component` (default): each one-sided lesion component whose mirror region is at least half intact. `whole`: only when the entire fill is one large one-sided lesion. `off`: none |
+| `--no-contralateral-guidance` | Same as `--contralateral off`; use it if the opposite side is abnormal |
 | `--stage3-endpoint-step N` | 1 mm step (of 20) at which the fill is read (default 15; 20 integrates fully) |
 | `--stage2-endpoint-step N` | 2 mm step (of 20) at which the guide is read (default 15) |
 | `--save-guide` | Also write the 2 mm anatomical guide as `….guide.nii.gz` |
@@ -76,13 +75,12 @@ strokefill-download-assets --cache-dir /path/to/asset_cache
 
 ## How it works and its limits
 
-A 4 mm model predicts broad anatomy, a 2 mm model refines it, and a 1 mm rectified-flow model generates the final detail in overlapping 96³ windows.
+A 4 mm model predicts broad anatomy, a 2 mm model refines it, and a 1 mm rectified-flow model generates the final detail in overlapping 96³ windows. The model was trained on 4,080 scans from 10 public cohorts.
 
 - **The result is an estimate, not a recovery.** The tissue hidden by a real lesion is unknown, so plausible gyri and sulci do not show the patient's original anatomy. This is research software and has not been validated for clinical use.
-- For large one-sided lesions, the opposite hemisphere guides the fill, and the intensity of the filled region may be corrected toward it. The output JSON records whether this was used. Pass `--no-contralateral-guidance` if the opposite side is abnormal. Outputs from releases before this default change can be reproduced with `--contralateral whole`.
-- A single connected lesion component larger than 192 mm across is rejected rather than resized.
-- Large deep or one-sided lesions: `--contralateral component` is the default. In a 30-subject held-out benchmark with the published weights, it lowered error on every lesion class except midline ones, and gave the lowest overall error of the settings tested (0.106 vs 0.115 with the earlier `whole` behaviour). The published 4 mm and 2 mm stages were trained on cortical masks, so deep fills are still smoother than real tissue.
-- `component` guidance does nothing for lesions that cross the midline, lie on both sides, or have a mostly missing mirror region, and it assumes the brain is roughly symmetric. Midline deep lesions are still filled with little structure. A whole-brain retraining (v2) gave better midline fills but was worse near the lesion edge elsewhere, so it is not the default. See [experiments/hierarchical_rf_v2](../experiments/hierarchical_rf_v2/README.md).
+- **Opposite-hemisphere guidance.** For a one-sided lesion whose mirror region is largely intact, the matching tissue from the other hemisphere guides the fill, and the intensity of the filled region may be corrected toward it. The output JSON records what was used. It does nothing for lesions that cross the midline, lie on both sides, or have a mostly missing mirror region, and it assumes the brain is roughly symmetric. Pass `--no-contralateral-guidance` if the opposite side is abnormal.
+- **Size.** A single connected lesion component larger than 192 mm across is rejected rather than resized.
+- **Deep structure.** Fills in deep grey matter, around the ventricles and across the midline are less detailed than cortical fills, and very large deep fills come out smoother than real tissue.
 
 ## Example
 
@@ -90,7 +88,7 @@ A synthetic lesion on an intact scan from the subject-disjoint held-out set, so 
 
 ![Simulated lesion example](images/hierarchical_simulated_example.png)
 
-The case is the first held-out ARC scan in the list, not one chosen for how it looks. It is one case, so see the Performance section below for the benchmark.
+The case was not chosen for how it looks. It is a single case, so see the Performance section below for the benchmark.
 
 ## Performance
 
@@ -98,7 +96,7 @@ All errors are mean absolute error inside the filled region, as a fraction of th
 
 ### Held-out benchmark (30 test subjects, published weights)
 
-Synthetic masks of seven classes plus one real TBI-shaped mask were hidden on intact scans from ten cohorts, so the true tissue is known. `component` is the default; `whole` is the earlier behaviour (`--contralateral whole`).
+Synthetic masks of seven classes plus one real TBI-shaped mask were hidden on intact scans from ten cohorts, so the true tissue is known. The table compares the default `--contralateral component` with `--contralateral whole`.
 
 | Mask class | `whole` | `component` (default) |
 |---|---|---|
@@ -112,7 +110,7 @@ Synthetic masks of seven classes plus one real TBI-shaped mask were hidden on in
 | tbi (real mask shape) | 0.125 | **0.110** |
 | all | 0.115 | **0.106** |
 
-Midline deep lesions are unchanged because there is no one-sided mirror to use. Error at least 15 mm inside the fill falls from 0.183 to 0.154 over all classes. Details and the whole-brain v2 model are in [experiments/hierarchical_rf_v2](../experiments/hierarchical_rf_v2/README.md).
+Midline deep lesions are unchanged because there is no one-sided mirror to use. Error at least 15 mm inside the fill falls from 0.183 to 0.154 over all classes.
 
 ### Comparison with a 2.5D diffusion baseline
 
@@ -131,9 +129,9 @@ Real lesions from the same scans (each scan's own injury mask, no extra dilation
 
 ![Real lesions: input, StrokeFill3D and the baseline](images/compare_baseline_real.png)
 
-For the real EPIBIOS TBI case (327,000 voxels in five components, deep and large), the published model fills the deep region with little structure. The whole-brain v2 model restores ventricle and deep-grey structure but is not the default:
+A hard case: a real EPIBIOS TBI lesion (327,000 voxels in five components, deep and large). StrokeFill3D removes the lesion and restores plausible tissue, but the deep region is smoother than real anatomy, and the baseline recovers more deep structure here at a much longer run time:
 
-![Real TBI case: published, published with component guidance, v2, baseline](images/real_case_tbi_v2_baseline.png)
+![Real TBI case: input, StrokeFill3D and the baseline](images/real_case_tbi_baseline.png)
 
 These are four cases, one slice each, so they illustrate the benchmark and do not replace it.
 
@@ -147,13 +145,13 @@ These are four cases, one slice each, so they illustrate the benchmark and do no
 | 2.5D diffusion baseline, same TBI case | RTX 2060 (6 GB) | 72 min |
 | 2.5D diffusion baseline, eight cases of 41k–152k voxels | RTX 4090 | 4.5–9 min each |
 
-Inference time grows with the number of 96³ tiles needed to cover the fill. Peak PyTorch GPU memory during inference was 0.64 GiB on the 4090 for both cases. Inference runs on the CPU as well (`--device cpu`) but I have not timed it.
+Inference time grows with the number of 96³ tiles needed to cover the fill. Peak PyTorch GPU memory during inference was 0.64 GiB on the 4090 for both cases. Inference also runs on the CPU (`--device cpu`); CPU times were not measured.
 
 Model size: 4 mm stage 627,505 parameters, 2 mm stage 627,721, 1 mm stage 2,499,345.
 
-## Older models
+## Training
 
-Earlier models remain available for comparison: `strokefill-inpaint-normal-prior` (latent normal prior) and `python -m strokefill3d.mixed_rf.infer` (RF96). See [archived notes](archive/README.md). Training of the current model is described in [experiments/hierarchical_rf_v1](../experiments/hierarchical_rf_v1/README.md).
+Training of the model is described in [experiments/hierarchical_rf_v1](../experiments/hierarchical_rf_v1/README.md).
 
 ## References
 
