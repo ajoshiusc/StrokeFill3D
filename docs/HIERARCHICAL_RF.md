@@ -82,6 +82,29 @@ A 4 mm model predicts broad anatomy, a 2 mm model refines it, and a 1 mm rectifi
 - **Size.** A single connected lesion component larger than 192 mm across is rejected rather than resized.
 - **Deep structure.** Fills in deep grey matter, around the ventricles and across the midline are less detailed than cortical fills, and very large deep fills come out smoother than real tissue.
 
+## Data
+
+The scans come from ten public research cohorts. Subjects are split by person, so no subject appears in more than one split.
+
+| Cohort | Contents | Train | Validation | Test |
+|---|---|---|---|---|
+| ATLAS | stroke lesions | 1,157 | 82 | 3 |
+| BraTS 2023 | glioma | 990 | 125 | 3 |
+| ARC | stroke lesions | 159 | 20 | 3 |
+| EPISURG | epilepsy surgery | 107 | 13 | 3 |
+| EPIBIOS | traumatic brain injury | 78 | 11 | 3 |
+| IXI | no focal lesion | 466 | 61 | 54 |
+| ABIDE I | no focal lesion | 453 | 63 | 54 |
+| SALD | no focal lesion | 385 | 51 | 58 |
+| LEMON | no focal lesion | 182 | 22 | 23 |
+| UCLA CNP | no focal lesion | 103 | 15 | 7 |
+| **Total** | | **4,080** | **463** | **211** |
+
+- About 55 % of training updates draw scans from the five cohorts without lesions. Lesions are simulated on them, so the true tissue is known.
+- The published checkpoint was selected on 40 scans taken from the validation split.
+- The 30-subject benchmark below uses 3 test subjects from each of the ten cohorts. The five-case baseline comparison uses 1 test subject from each of the five lesion cohorts.
+- MRI data are not included in this repository. See [Data handling](DATA.md).
+
 ## Example
 
 A synthetic lesion on an intact scan from the subject-disjoint held-out set, so the true tissue is known. Columns: intact reference, masked input, this model (published weights, default settings including `--contralateral component`), and a 2.5D diffusion baseline. Cyan outlines the fill mask. Orange marks a pre-existing injury that was left in place and excluded from the comparison.
