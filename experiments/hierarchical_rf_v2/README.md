@@ -65,7 +65,19 @@ The script runs these steps, and resumes or skips each one if its output exists:
 5. `train_stage3.py`: 1 mm stage, 60,000 updates, guided by the frozen v2 4 mm and 2 mm stages
 6. `evaluate_regions.py`: published release against v2, with and without the new inference options, on 30 held-out test subjects
 
-Step counts can be changed with `COARSE_STEPS`, `STAGE2_STEPS` and `STAGE3_STEPS`. Measured on an RTX 2060, the stages take about 0.8, 1.0 and 1.5 s per update. Expect roughly 3–4 times faster on an RTX 4090; the published 1 mm run took 0.65 s per update there. That makes a full run about 15–20 hours, plus about 3 hours for the benchmark. Watch `$RUN/{coarse,stage2,stage3}.log` and `validation.json` in each stage directory.
+Step counts can be changed with `COARSE_STEPS`, `STAGE2_STEPS` and `STAGE3_STEPS`. Watch `$RUN/{coarse,stage2,stage3}.log` and `validation.json` in each stage directory.
+
+### Measured run (RTX 4090 24 GB, 24 CPUs, 30 GB RAM, 12 data-loader workers)
+
+| Stage | Steps | Wall time | Per step | Peak GPU memory | Class-macro validation |
+|---|---|---|---|---|---|
+| mask bank (4,754 subjects) | - | 41 min | - | - | - |
+| 4 mm | 20,000 | 2 h 4 min | 0.37 s | not logged | 0.255 (training objective) |
+| 2 mm | 20,000 | 2 h 0 min | 0.36 s | not logged | 0.254 (masked MAE) |
+| 1 mm | 60,000 | 9 h 11 min | 0.55 s | 1.22 GB | 0.222 (masked MAE) |
+| benchmark, 30 subjects | - | 2 h 28 min | - | - | - |
+
+Training took 13.2 h in total and the whole script about 16.5 h including the bank and benchmark. The v2 bank is 39 GB on disk. The 4 mm stage validates on 126 fixed examples and the other two on 42 (6 per mask class), so the curves are noisy and its error scale is not comparable with the benchmark table below. At 1 mm, class-macro validation error fell from 0.311 at step 2,000 to 0.234 at step 42,000 and 0.222 at step 60,000, with the learning rate decaying to 10 % of its start. The 1 mm stage's per-class error at the end was lowest for periventricular (0.139) and highest for cortical (0.313) and territorial (0.298); the 2 mm stage has the same highest and lowest classes.
 
 Each stage writes `latest.pt` (full training state for resume) and `best.pt` (EMA weights, selected by the class-averaged validation score). The benchmark links the three `best.pt` files into `$RUN/bundle`, which works directly as `strokefill-inpaint --model-dir $RUN/bundle`.
 

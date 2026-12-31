@@ -137,12 +137,19 @@ For the real EPIBIOS TBI case (327,000 voxels in five components, deep and large
 
 These are four cases, one slice each, so they illustrate the benchmark and do not replace it.
 
-### Run time
+### Run time and memory
 
-| Case | StrokeFill3D | 2.5D diffusion baseline |
+| Step | Hardware | Time |
 |---|---|---|
-| Real TBI case, 327k voxels, RTX 2060 (6 GB) | 1 min 53 s | 72 min |
-| Four synthetic and four real cases, RTX 4090 | not timed | 4.5–9 min each |
+| Inference only (already preprocessed), 327k-voxel fill in 5 components, 9 tiles | RTX 4090 | 7.4–8.1 s |
+| Inference only, 105k-voxel fill, 2 tiles | RTX 4090 | 3.1 s |
+| Full pipeline for the 327k-voxel TBI case (SynthStrip, N4, registration, inference) | RTX 2060 (6 GB) | 1 min 53 s |
+| 2.5D diffusion baseline, same TBI case | RTX 2060 (6 GB) | 72 min |
+| 2.5D diffusion baseline, eight cases of 41k–152k voxels | RTX 4090 | 4.5–9 min each |
+
+Inference time grows with the number of 96³ tiles needed to cover the fill. Peak PyTorch GPU memory during inference was 0.64 GiB on the 4090 for both cases. Inference runs on the CPU as well (`--device cpu`) but I have not timed it.
+
+Model size: 4 mm stage 627,505 parameters, 2 mm stage 627,721, 1 mm stage 2,499,345.
 
 ## Older models
 
