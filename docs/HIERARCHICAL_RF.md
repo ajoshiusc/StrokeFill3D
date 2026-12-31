@@ -177,6 +177,17 @@ Model size: 4 mm stage 627,505 parameters, 2 mm stage 627,721, 1 mm stage 2,499,
 
 Training of the model is described in [experiments/hierarchical_rf_v1](../experiments/hierarchical_rf_v1/README.md).
 
-## References
+## Third-party software and credits
 
-- [SynthStrip](https://surfer.nmr.mgh.harvard.edu/docs/synthstrip/) · [SimpleITK](https://simpleitk.org/) · [TemplateFlow MNI152NLin2009aSym](https://github.com/templateflow/tpl-MNI152NLin2009aSym) · [Third-party notices](../NOTICE)
+Preprocessing runs entirely in Python. ANTs, FSL, FreeSurfer and Docker are not needed, but the methods below come from those projects' authors and should be credited when you use the tool.
+
+| Step | Software | Notes | Please cite |
+|---|---|---|---|
+| Brain extraction | [SynthStrip](https://surfer.nmr.mgh.harvard.edu/docs/synthstrip/) v1 | A PyTorch implementation of the published network with the official weights, downloaded on first use from the authors' site and checksum-verified. No FreeSurfer installation is used. Weights are offered under MIT or CC BY 4.0. | Hoopes et al., NeuroImage 260 (2022), 119474 |
+| Bias correction | N4 in [SimpleITK](https://simpleitk.org/) / ITK (Apache-2.0) | Run with the lesion excluded. | Tustison et al., IEEE TMI 29 (2010), 1310 |
+| Registration | SimpleITK / ITK | Global and affine registration to the template, with a mask on both images. | Lowekamp et al., Front Neuroinform 7 (2013), 45; Yaniv et al., J Digit Imaging 31 (2018), 290 |
+| Template and brain mask | [MNI152NLin2009aSym](https://github.com/templateflow/tpl-MNI152NLin2009aSym) from [TemplateFlow](https://www.templateflow.org/) | 1 mm T1 template and mask, downloaded on first use and checksum-verified. | Fonov et al., NeuroImage 54 (2011), 313; Ciric et al., Nature Methods 19 (2022), 1568 |
+
+The model itself uses [PyTorch](https://pytorch.org/) and the denoising U-Net from [MONAI](https://monai.io/), with weights fetched through `huggingface_hub`. It is trained with [rectified flow](https://arxiv.org/abs/2209.03003) (Liu, Gong and Liu, ICLR 2023). The full list of dependencies, licenses and notices is in [NOTICE](../NOTICE).
+
+The pinned checksums of the downloaded assets are in `src/strokefill3d/normal_prior/assets.py`. `strokefill-download-assets` fetches them ahead of time for offline use.

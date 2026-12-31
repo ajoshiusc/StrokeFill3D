@@ -15,12 +15,31 @@ Please cite: Hoopes A, Mora JS, Dalca AV, Fischl B, Hoffmann M.
 SynthStrip: Skull-Stripping for Any Brain Image. NeuroImage 260 (2022), 119474.
 https://doi.org/10.1016/j.neuroimage.2022.119474
 
+SimpleITK and ITK (N4 bias correction and affine registration)
+-------------------------------------------------------------
+Preprocessing uses the SimpleITK Python package (Apache License 2.0), which wraps
+the Insight Toolkit (ITK, Apache License 2.0), for N4 bias-field correction and
+for the global and affine registration to the template. SimpleITK is an optional
+dependency installed with `pip install -e '.[preprocess]'`; it is not bundled.
+https://simpleitk.org/
+Please cite: Tustison NJ et al. N4ITK: Improved N3 Bias Correction. IEEE
+Transactions on Medical Imaging 29(6), 1310-1320 (2010).
+https://doi.org/10.1109/TMI.2010.2046908
+Lowekamp BC, Chen DT, Ibanez L, Blezek D. The Design of SimpleITK. Frontiers in
+Neuroinformatics 7, 45 (2013). https://doi.org/10.3389/fninf.2013.00045
+Yaniv Z, Lowekamp BC, Johnson HJ, Beare R. SimpleITK Image-Analysis Notebooks.
+Journal of Digital Imaging 31, 290-303 (2018).
+https://doi.org/10.1007/s10278-017-0037-8
+
 MNI152NLin2009aSym template
 -------------------------
 The template and mask are retrieved from the TemplateFlow distribution.
 https://github.com/templateflow/tpl-MNI152NLin2009aSym
 Please acknowledge the original template authors and TemplateFlow.
-Template reference: https://doi.org/10.1016/j.neuroimage.2010.07.033
+Template reference: Fonov VS et al. NeuroImage 54(1), 313-327 (2011).
+https://doi.org/10.1016/j.neuroimage.2010.07.033
+TemplateFlow: Ciric R et al. Nature Methods 19, 1568-1571 (2022).
+https://doi.org/10.1038/s41592-022-01681-2
 The template distribution includes the following permission notice:
 
 Copyright (C) 1993-2004 Louis Collins, McConnell Brain
@@ -34,3 +53,19 @@ is" without express or implied warranty.  The authors are not
 responsible for any data loss, equipment damage, property loss, or
 injury to subjects or patients resulting from the use or misuse of
 this software package.
+
+Python dependencies
+-------------------
+These packages are installed by pip, not bundled. Licenses are those declared by
+each project; check the versions you install.
+  PyTorch (BSD-3-Clause), MONAI (Apache-2.0; the denoising U-Net architecture),
+  NumPy (BSD-3-Clause), SciPy (BSD-3-Clause), NiBabel (MIT), einops (MIT),
+  PyYAML (MIT), tqdm (MPL-2.0 and MIT), Pillow (HPND), huggingface_hub
+  (Apache-2.0; model download), SimpleITK (Apache-2.0; optional, see above).
+
+Training and evaluation data
+----------------------------
+The released model was trained on public research cohorts (ATLAS, BraTS 2023,
+ARC, EPISURG, EPIBIOS, IXI, ABIDE I, SALD, LEMON and UCLA CNP). No MRI data are
+included in this repository. Follow each provider's access terms and citation
+requirements when you use those datasets.
