@@ -58,7 +58,7 @@ To use another model repository, pass `--model-repo REPOSITORY_ID` or set `STROK
 
 ## Example
 
-A synthetic lesion on an intact scan from the subject-disjoint held-out set, so the true tissue is known. Columns: reference, masked input, earlier RF96 model, this model (published weights, default settings), and a 2.5D diffusion baseline.
+A synthetic lesion on an intact scan from the subject-disjoint held-out set, so the true tissue is known. Columns: reference, masked input, this model (published weights, default settings), and a 2.5D diffusion baseline.
 
 ![Simulated lesion example](docs/images/hierarchical_simulated_example.png)
 

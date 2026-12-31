@@ -86,7 +86,7 @@ A 4 mm model predicts broad anatomy, a 2 mm model refines it, and a 1 mm rectifi
 
 ## Example
 
-A synthetic lesion on an intact scan from the subject-disjoint held-out set, so the true tissue is known. Columns: intact reference, masked input, earlier RF96 model, this model (published weights, default settings including `--contralateral component`), and a 2.5D diffusion baseline. Cyan outlines the fill mask. Orange marks a pre-existing injury that was left in place and excluded from the comparison.
+A synthetic lesion on an intact scan from the subject-disjoint held-out set, so the true tissue is known. Columns: intact reference, masked input, this model (published weights, default settings including `--contralateral component`), and a 2.5D diffusion baseline. Cyan outlines the fill mask. Orange marks a pre-existing injury that was left in place and excluded from the comparison.
 
 ![Simulated lesion example](images/hierarchical_simulated_example.png)
 
