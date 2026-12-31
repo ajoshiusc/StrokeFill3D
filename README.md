@@ -52,7 +52,7 @@ The lesion mask must be aligned with the T1 in physical space, not just the same
 
 ## Model weights
 
-By default the command checks Hugging Face for the latest release and reuses cached weights when they match. All three checkpoints come from the same revision. The current bundle uses the established coarse and middle stages and a newer 1 mm fine stage. That fine stage was selected at update 19,000 of a 20,000-update run using 4,080 training scans from 10 cohorts. The repository stores inference weights only; training state and subject-level files are not included.
+By default the command checks Hugging Face for the latest release and reuses cached weights when they match. All three checkpoints come from the same revision. The current bundle uses the established coarse and middle stages and a newer 1 mm fine stage. That fine stage was selected at update 19,000 of a 20,000-update run using 4,080 training scans from 10 cohorts (counts per cohort and split are in the [user guide](docs/HIERARCHICAL_RF.md#data)). The repository stores inference weights only; training state and subject-level files are not included.
 
 To use another model repository, pass `--model-repo REPOSITORY_ID` or set `STROKEFILL3D_MODEL_REPO`. Pin a published revision with `--revision COMMIT_OR_TAG`. To use an offline copy, pass `--model-dir DIR` with `coarse/best.pt`, `stage2/best.pt`, and `stage3/best.pt`.
 
